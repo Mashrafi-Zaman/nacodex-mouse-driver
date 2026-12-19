@@ -32,7 +32,6 @@ A lightweight, native Windows mouse configuration utility for NACODEX tri-mode g
 Download the latest release from the [Releases](https://github.com/Mashrafi-Zaman/nacodex-mouse-driver/releases) page:
 
 - **`setup.exe`** — Windows x64 Inno Setup installer (creates Start Menu / optional Desktop shortcuts and automatically stops running instances during upgrades).
-- **`nacodex.exe`** — Portable standalone Windows x64 binary.
 
 ## Building from Source (Windows x64)
 
