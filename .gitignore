@@ -1,0 +1,4 @@
+/target/
+/target_v2/
+/dist/
+*.log
