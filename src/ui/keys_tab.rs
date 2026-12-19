@@ -573,6 +573,7 @@ fn render_left_panel(
         ui.add(
             egui::TextEdit::singleline(&mut state.search_query)
                 .hint_text("Search actions...")
+                .margin(egui::Margin::symmetric(12.0, 8.0))
                 .desired_width(ui.available_width()),
         );
         ui.add_space(10.0);
@@ -979,6 +980,7 @@ fn render_macro_overlay(
                                             .hint_text(tr("macroName"))
                                             .char_limit(20)
                                             .horizontal_align(egui::Align::Center)
+                                            .margin(egui::Margin::symmetric(14.0, 10.0))
                                             .desired_width(360.0)
                                             .font(font_medium(20.0)),
                                     );
@@ -1334,6 +1336,7 @@ fn render_macro_overlay(
                                         ui.add(
                                             egui::TextEdit::singleline(name_buf)
                                                 .char_limit(20)
+                                                .margin(egui::Margin::symmetric(10.0, 6.0))
                                                 .font(font_medium(18.0)),
                                         );
                                         if ui
@@ -1485,7 +1488,8 @@ fn render_macro_overlay(
                                                 let te = egui::TextEdit::singleline(
                                                     standard_delay_buf,
                                                 )
-                                                .desired_width(54.0);
+                                                .margin(egui::Margin::symmetric(10.0, 6.0))
+                                                .desired_width(64.0);
                                                 let te_resp = ui.add_enabled(!*recording, te);
                                                 if te_resp.changed() {
                                                     if let Ok(v) =
@@ -1668,7 +1672,10 @@ fn render_macro_overlay(
                                                                 egui::TextEdit::singleline(
                                                                     delay_edit_buf,
                                                                 )
-                                                                .desired_width(54.0),
+                                                                .margin(egui::Margin::symmetric(
+                                                                    10.0, 6.0,
+                                                                ))
+                                                                .desired_width(64.0),
                                                             );
                                                             te.request_focus();
                                                             if te.lost_focus()

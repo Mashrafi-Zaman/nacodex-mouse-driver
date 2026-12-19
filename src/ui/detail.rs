@@ -664,7 +664,7 @@ fn render_profile_modals(
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .fixed_size(Vec2::new(460.0, 210.0))
+            .fixed_size(Vec2::new(460.0, 224.0))
             .show(ui.ctx(), |ui| {
                 ui.label(body_text(tr("createConfigTip"), 13.0, p.on_surface_variant));
                 ui.add_space(12.0);
@@ -672,6 +672,7 @@ fn render_profile_modals(
                     egui::TextEdit::singleline(&mut state.create_name)
                         .hint_text(tr("enterConfigName"))
                         .char_limit(20)
+                        .margin(egui::Margin::symmetric(12.0, 10.0))
                         .desired_width(ui.available_width()),
                 );
                 if te.changed() {
@@ -736,13 +737,14 @@ fn render_profile_modals(
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .fixed_size(Vec2::new(420.0, 184.0))
+            .fixed_size(Vec2::new(420.0, 198.0))
             .show(ui.ctx(), |ui| {
                 ui.label(body_text(tr("enterConfigName"), 13.0, p.on_surface_variant));
                 ui.add_space(10.0);
                 let te = ui.add(
                     egui::TextEdit::singleline(&mut state.rename_name)
                         .char_limit(20)
+                        .margin(egui::Margin::symmetric(12.0, 10.0))
                         .desired_width(ui.available_width()),
                 );
                 if te.changed() {
