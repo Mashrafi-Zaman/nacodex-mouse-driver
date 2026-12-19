@@ -1,7 +1,13 @@
 #[allow(dead_code)]
 pub const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
 pub const FAVICON_PNG: &[u8] = include_bytes!("../assets/favicon.png");
+pub const LOGO_DARK_PNG: &[u8] = include_bytes!("../assets/logo_dark.png");
+pub const LOGO_LIGHT_PNG: &[u8] = include_bytes!("../assets/logo_light.png");
+pub const LOGO_HQ_NATURAL_SIZE: (f32, f32) = (493.0, 70.0);
+#[allow(dead_code)]
 pub const LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");
+#[allow(dead_code)]
+pub const LOGO_NATURAL_SIZE: (f32, f32) = (114.0, 47.0);
 
 pub const FONT_ROBOTO_REGULAR: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
 pub const FONT_ROBOTO_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Roboto-Medium.ttf");
@@ -28,5 +34,19 @@ pub fn mouse_image_bytes(product_name: &str) -> (&'static str, &'static [u8]) {
         ("bytes://mouse_nj08.png", MOUSE_NJ08_PNG)
     } else {
         ("bytes://mouse_nj07.png", MOUSE_NJ07_PNG)
+    }
+}
+
+pub fn mouse_image_natural_size(product_name: &str) -> (f32, f32) {
+    if product_name.contains("NJ07 MC PRO") {
+        (583.0, 1114.0)
+    } else if product_name.contains("NJ08 MC PRO") {
+        (678.0, 1275.0)
+    } else if product_name.contains("NJ07") {
+        (282.0, 553.0)
+    } else if product_name.contains("NJ08") {
+        (282.0, 544.0)
+    } else {
+        (282.0, 553.0)
     }
 }

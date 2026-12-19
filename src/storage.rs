@@ -2,8 +2,24 @@ use std::fs;
 use std::path::PathBuf;
 
 use directories::ProjectDirs;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Macro, MouseProfile};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct AppSettings {
+    #[serde(default)]
+    theme: ThemeMode,
+}
 
 fn data_dir() -> PathBuf {
     if let Some(proj) = ProjectDirs::from("com", "nacodex", "NACODEX") {
@@ -11,14 +27,37 @@ fn data_dir() -> PathBuf {
         let _ = fs::create_dir_all(&dir);
         return dir;
     }
-    let fallback = PathBuf::from(".");
-    fallback
+    PathBuf::from(".")
 }
 
 fn sanitize_key(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
+}
+
+pub fn load_theme_mode() -> ThemeMode {
+    let path = data_dir().join("settings.json");
+    let Ok(text) = fs::read_to_string(path) else {
+        return ThemeMode::System;
+    };
+    serde_json::from_str::<AppSettings>(&text)
+        .map(|s| s.theme)
+        .unwrap_or(ThemeMode::System)
+}
+
+pub fn save_theme_mode(theme: ThemeMode) {
+    let path = data_dir().join("settings.json");
+    let settings = AppSettings { theme };
+    if let Ok(json) = serde_json::to_string_pretty(&settings) {
+        let _ = fs::write(path, json);
+    }
 }
 
 pub fn load_profiles(device_key: &str) -> Option<Vec<MouseProfile>> {

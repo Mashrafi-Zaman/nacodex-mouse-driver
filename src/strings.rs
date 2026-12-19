@@ -255,7 +255,7 @@ pub fn tr(key: &str) -> &str {
         "cycleWhileHolding" => "Hold down to the loop",
         "cycleWhileHoldingTip" => "Pressing the key will continuously execute the macro, releasing it stops",
         "loopOtherKeysPressed" => "Loop until another key is pressed",
-        "loopOtherKeysPressedTip" => "Loop until another key is pressed The macro will keep repeating until another key is pressed to turn it off",
+        "loopOtherKeysPressedTip" => "The macro will keep repeating until another key is pressed to turn it off",
         "loopSameKeysPressed" => "Loop until the same key is pressed",
         "loopSameKeysPressedTip" => "The macro will continue to repeat until the key is pressed to turn it off",
         "cyclicRepetition" => "Repeatedly loop",

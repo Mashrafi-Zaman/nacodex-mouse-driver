@@ -20,11 +20,11 @@ A lightweight, native Windows mouse configuration utility for NACODEX tri-mode g
 ## Features
 
 - **Native Rust Performance:** Single ~9.4 MB standalone executable with no Electron/Chromium runtime overhead.
-- **English-Only Material 3 Expressive UI:** Dark tonal theme with embedded Roboto fonts, responsive cards, and high-DPI scaling.
+- **English-Only Material 3 Expressive UI:** Light, Dark, and System theme modes with Cobalt Blue accents, embedded Roboto fonts, high-res NACODEXˣ branding, crisp multi-size app icon, lightweight animations, and high-DPI scaling.
 - **Device & Profile Management:** Multiple local profiles (create, rename, delete, import/export JSON) synced directly to device memory.
-- **Key Remapping & Macro Editor:** Interactive mouse button diagram with drag-and-drop and click assignment, live keyboard/mouse macro recorder (including modifier keys and customizable standard delays), and per-key/full reset.
-- **DPI Stages:** 6 color-coded DPI stages with an interactive chunky slider and direct numeric editing.
-- **Performance & Device Info:** Sleep timer, scroll direction, polling rate (125/250/500/1000 Hz in 2.4G mode), wake-up mode, lighting modes (NJ08 series), firmware version display, and factory reset.
+- **Key Remapping & Macro Editor:** 50/50 split button editor with interactive mouse diagram, drag-and-drop and click assignment, live keyboard/mouse macro recorder (including modifier keys and customizable standard delays), and per-key/full reset.
+- **DPI Stages:** 6 color-coded DPI stages with an interactive chunky slider aligned to tick marks and direct numeric editing.
+- **Performance & Device Info:** Sleep timer, scroll direction, polling rate (125/250/500/1000 Hz in 2.4G mode), wake-up mode, lighting modes (NJ08 series), onboard memory summary tiles, firmware version display, and factory reset.
 - **Clean Exit & Persistent Settings:** Closes cleanly without sitting in the system tray; flushes pending HID writes to the mouse's onboard memory and saves local profiles/macros before exiting, with `--quit` support for seamless upgrades via `setup.exe`.
 
 ## Installation

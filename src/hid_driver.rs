@@ -812,6 +812,347 @@ mod tests {
         assert_eq!(resolve_key_display_name(16, 1, 6, 0, &[]), "Copy");
         assert_eq!(resolve_key_display_name(16, 1, 29, 0, &[]), "Ctrl + Z");
         assert_eq!(resolve_key_display_name(16, 3, 4, 0, &[]), "CTRL+SHIFT+A");
+        assert_eq!(
+            resolve_key_display_name(112, 0, 1, 0, &[Macro {
+                name: "MyCombo".into(),
+                macro_type: 0,
+                cycle: Some(1),
+                actions: vec![],
+            }]),
+            "MyCombo"
+        );
+    }
+
+    #[test]
+    fn test_all_categories_encode_and_resolve_roundtrip() {
+        use crate::models::{KEYBOARD_CATEGORIES, ORDER_CATEGORIES, SYSTEM_CATEGORIES};
+
+        let mut total_checked = 0usize;
+        for (group_name, cats) in [
+            ("SYSTEM", SYSTEM_CATEGORIES),
+            ("KEYBOARD", KEYBOARD_CATEGORIES),
+            ("ORDER", ORDER_CATEGORIES),
+        ] {
+            for cat in cats {
+                for item in cat.items {
+                    let mut keys = default_mouse_keys(6);
+                    keys[4] = MouseKey {
+                        index: 4,
+                        key_value: 4,
+                        key_name: item.name.to_string(),
+                        lang: String::new(),
+                        key_type: item.key_type,
+                        code1: item.code1,
+                        code2: item.code2,
+                        code3: item.code3,
+                    };
+                    let pkt = build_set_mouse_keys_packet(&keys, 6);
+                    let base = 4 * 4 + 8;
+                    assert_eq!(
+                        &pkt[base..base + 4],
+                        &[item.key_type, item.code1, item.code2, item.code3],
+                        "{group_name}/{}/{} bytes mismatch",
+                        cat.name,
+                        item.name
+                    );
+                    let resolved = resolve_key_display_name(
+                        pkt[base],
+                        pkt[base + 1],
+                        pkt[base + 2],
+                        pkt[base + 3],
+                        &[],
+                    );
+                    assert!(
+                        !resolved.is_empty(),
+                        "{group_name}/{}/{} failed to resolve display name",
+                        cat.name,
+                        item.name
+                    );
+                    assert!(
+                        !resolved.contains('\0'),
+                        "{group_name}/{}/{} contains NUL byte",
+                        cat.name,
+                        item.name
+                    );
+                    total_checked += 1;
+                }
+            }
+        }
+        assert!(total_checked > 100, "expected >100 key entries, got {total_checked}");
+    }
+
+    #[test]
+    fn test_all_egui_keys_map_to_valid_hid_and_label() {
+        use crate::models::{egui_key_to_web_code, web_code_label};
+        let keys = [
+            egui::Key::A, egui::Key::B, egui::Key::C, egui::Key::D, egui::Key::E,
+            egui::Key::F, egui::Key::G, egui::Key::H, egui::Key::I, egui::Key::J,
+            egui::Key::K, egui::Key::L, egui::Key::M, egui::Key::N, egui::Key::O,
+            egui::Key::P, egui::Key::Q, egui::Key::R, egui::Key::S, egui::Key::T,
+            egui::Key::U, egui::Key::V, egui::Key::W, egui::Key::X, egui::Key::Y,
+            egui::Key::Z,
+            egui::Key::Num0, egui::Key::Num1, egui::Key::Num2, egui::Key::Num3,
+            egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7,
+            egui::Key::Num8, egui::Key::Num9,
+            egui::Key::Enter, egui::Key::Escape, egui::Key::Backspace, egui::Key::Tab,
+            egui::Key::Space, egui::Key::Minus, egui::Key::Equals,
+            egui::Key::OpenBracket, egui::Key::CloseBracket, egui::Key::Backslash,
+            egui::Key::Semicolon, egui::Key::Quote, egui::Key::Backtick,
+            egui::Key::Comma, egui::Key::Period, egui::Key::Slash,
+            egui::Key::F1, egui::Key::F2, egui::Key::F3, egui::Key::F4,
+            egui::Key::F5, egui::Key::F6, egui::Key::F7, egui::Key::F8,
+            egui::Key::F9, egui::Key::F10, egui::Key::F11, egui::Key::F12,
+            egui::Key::Insert, egui::Key::Home, egui::Key::PageUp, egui::Key::Delete,
+            egui::Key::End, egui::Key::PageDown,
+            egui::Key::ArrowRight, egui::Key::ArrowLeft, egui::Key::ArrowDown, egui::Key::ArrowUp,
+        ];
+        for k in keys {
+            let wc = egui_key_to_web_code(k).unwrap_or_else(|| panic!("unmapped key {k:?}"));
+            let hid = web_code_to_hid(wc);
+            assert_ne!(hid, 0, "key {k:?} ({wc}) mapped to HID 0");
+            assert!(!web_code_label(wc).is_empty(), "key {k:?} ({wc}) missing label");
+        }
+        for wc in ["ControlLeft", "ShiftLeft", "AltLeft", "MetaLeft"] {
+            assert!(web_code_to_hid(wc) >= 224, "{wc} should be modifier >= 224");
+            assert!(!web_code_label(wc).is_empty(), "{wc} missing label");
+        }
+    }
+
+    #[test]
+    fn test_macro_multipacket_checksum_modifiers_and_mouse() {
+        let mut actions = Vec::new();
+        actions.push(MacroAction {
+            id: "lead".into(),
+            action_type: 2,
+            web_code: String::new(),
+            action: String::new(),
+            delay: 25,
+        });
+        let seq = [
+            (1u8, "ControlLeft", "keydown", 15u32),
+            (1u8, "KeyC", "keydown", 5),
+            (1u8, "KeyC", "keyup", 20),
+            (1u8, "ControlLeft", "keyup", 10),
+            (3u8, "0", "mousedown", 30),
+            (3u8, "0", "mouseup", 0),
+        ];
+        for rep in 0..4 {
+            for (i, &(atype, wc, act, delay)) in seq.iter().enumerate() {
+                actions.push(MacroAction {
+                    id: format!("a_{rep}_{i}"),
+                    action_type: atype,
+                    web_code: wc.into(),
+                    action: act.into(),
+                    delay: 0,
+                });
+                if delay > 0 {
+                    actions.push(MacroAction {
+                        id: format!("d_{rep}_{i}"),
+                        action_type: 2,
+                        web_code: String::new(),
+                        action: String::new(),
+                        delay,
+                    });
+                }
+            }
+        }
+        let macros = vec![Macro {
+            name: "MultiPkt".into(),
+            macro_type: 0,
+            cycle: Some(1),
+            actions,
+        }];
+        let pkts = build_macro_packets(&macros, 0);
+        assert_eq!(pkts.len(), 4);
+        for pkt in &pkts[..pkts.len() - 1] {
+            assert_eq!(pkt[0], 240);
+            assert_eq!(pkt[1], 13);
+            let chunk_len = pkt[4] as usize;
+            assert!(chunk_len > 0 && chunk_len <= 56);
+            let calc_sum: u8 = (pkt[4..4 + 4 + chunk_len]
+                .iter()
+                .map(|&b| b as u32)
+                .sum::<u32>()
+                & 0xFF) as u8;
+            assert_eq!(pkt[3], calc_sum, "macro frame checksum mismatch");
+        }
+        assert_eq!(&pkts.last().unwrap()[0..8], &[240, 16, 165, 34, 0, 0, 0, 5]);
+    }
+
+    #[test]
+    fn test_macro_empty_and_delay_only() {
+        let macros = vec![
+            Macro {
+                name: "Empty".into(),
+                macro_type: 0,
+                cycle: Some(1),
+                actions: vec![],
+            },
+            Macro {
+                name: "OnlyDelay".into(),
+                macro_type: 0,
+                cycle: Some(1),
+                actions: vec![MacroAction {
+                    id: "d".into(),
+                    action_type: 2,
+                    web_code: String::new(),
+                    action: String::new(),
+                    delay: 50,
+                }],
+            },
+        ];
+        let pkts = build_macro_packets(&macros, 0);
+        assert!(pkts.len() >= 2);
+        assert_eq!(pkts[0][8], 64);
+        assert_eq!(pkts[0][9], 0);
+        assert_eq!(pkts[0][10], 64);
+        assert_eq!(pkts[0][11], 0);
+    }
+
+    #[test]
+    fn test_key_defaults_and_5_key_boundary() {
+        let keys5 = default_mouse_keys(5);
+        assert_eq!(keys5.len(), 5);
+        for i in 0..5 {
+            assert!(keys5[i].is_default_for(i));
+        }
+        let pkt = build_set_mouse_keys_packet(&keys5, 5);
+        assert_eq!(&pkt[28..32], &[33, 85, 0, 0]);
+        assert_eq!(&pkt[36..40], &[33, 56, 255, 0]);
+    }
+
+    #[test]
+    fn test_all_categories_have_valid_translation() {
+        use crate::models::{ORDER_CATEGORIES, SYSTEM_CATEGORIES};
+        use crate::strings::tr;
+        for cat in SYSTEM_CATEGORIES.iter().chain(ORDER_CATEGORIES.iter()) {
+            assert_ne!(tr(cat.name), "", "empty category name for {}", cat.name);
+            for item in cat.items {
+                let name_tr = tr(item.name);
+                assert!(!name_tr.trim().is_empty(), "empty label for {}", item.name);
+                if !item.desc.is_empty() {
+                    let desc_tr = tr(item.desc);
+                    assert!(!desc_tr.trim().is_empty(), "empty desc for {}", item.desc);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_profile_macro_and_theme_serde_roundtrip() {
+        use crate::models::MouseProfile;
+        use crate::storage::ThemeMode;
+        let prof = MouseProfile {
+            name: "Gaming".into(),
+            active: true,
+            mouse_keys: default_mouse_keys(6),
+            default_config: MouseConfig::default(),
+        };
+        let json = serde_json::to_string(&prof).unwrap();
+        let back: MouseProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.name, "Gaming");
+        assert!(back.active);
+        assert_eq!(back.mouse_keys.len(), 6);
+        assert_eq!(back.default_config, MouseConfig::default());
+
+        for mode in [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark] {
+            let j = serde_json::to_string(&mode).unwrap();
+            let b: ThemeMode = serde_json::from_str(&j).unwrap();
+            assert_eq!(b, mode);
+        }
+    }
+
+    #[test]
+    fn test_fit_inside_preserves_aspect_ratio() {
+        use crate::ui::theme::fit_inside;
+        let bounds = egui::Rect::from_min_size(
+            egui::Pos2::new(10.0, 20.0),
+            egui::Vec2::new(300.0, 400.0),
+        );
+        let fitted = fit_inside(bounds, 282.0, 553.0);
+        let ratio_orig = 282.0 / 553.0;
+        let ratio_fit = fitted.width() / fitted.height();
+        assert!((ratio_orig - ratio_fit).abs() < 0.001);
+        assert!((fitted.center().x - bounds.center().x).abs() < 0.01);
+        assert!((fitted.center().y - bounds.center().y).abs() < 0.01);
+        assert!(fitted.width() <= bounds.width() + 0.01);
+        assert!(fitted.height() <= bounds.height() + 0.01);
+    }
+
+    #[test]
+    fn test_cross_profile_macro_deletion_updates_all_profiles() {
+        use crate::models::MouseProfile;
+        use crate::ui::shift_macro_indices_on_delete;
+
+        let mut active = MouseProfile {
+            name: "Active".into(),
+            active: true,
+            mouse_keys: default_mouse_keys(6),
+            default_config: MouseConfig::default(),
+        };
+        active.mouse_keys[4].key_type = 112;
+        active.mouse_keys[4].key_name = "M0".into();
+        active.mouse_keys[4].code1 = 0;
+
+        let mut inactive = MouseProfile {
+            name: "Inactive".into(),
+            active: false,
+            mouse_keys: default_mouse_keys(6),
+            default_config: MouseConfig::default(),
+        };
+        inactive.mouse_keys[3].key_type = 112;
+        inactive.mouse_keys[3].key_name = "M2".into();
+        inactive.mouse_keys[3].code1 = 2;
+        inactive.mouse_keys[4].key_type = 112;
+        inactive.mouse_keys[4].key_name = "M0".into();
+        inactive.mouse_keys[4].code1 = 0;
+
+        let mut profiles = vec![active, inactive];
+        shift_macro_indices_on_delete(&mut profiles, 6, 0);
+
+        // Deleted macro 0 resets back to default on BOTH active and inactive profiles
+        assert!(profiles[0].mouse_keys[4].is_default_for(4));
+        assert!(profiles[1].mouse_keys[4].is_default_for(4));
+        // Higher macro index 2 on inactive profile shifts down to 1
+        assert_eq!(profiles[1].mouse_keys[3].key_type, 112);
+        assert_eq!(profiles[1].mouse_keys[3].code1, 1);
+    }
+
+    #[test]
+    #[ignore = "Requires a physical NACODEX NJ07/NJ08 mouse plugged in"]
+    fn test_hid_key_remap_hardware_roundtrip() {
+        let api = HidApi::new().expect("HID API init failed");
+        let devices = scan_devices(&api);
+        let target = devices.first().expect("No NACODEX mouse detected");
+        let dev = api
+            .device_list()
+            .find(|d| d.path().to_string_lossy() == target.path)
+            .expect("Device vanished")
+            .open_device(&api)
+            .expect("Failed to open HID device");
+        let (evt_tx, _evt_rx) = mpsc::channel();
+        let original = query_mouse_keys(&dev, target.model.key_count, &evt_tx)
+            .expect("Failed to read original keys");
+
+        let mut test_keys = original.clone();
+        test_keys[4].key_type = 16;
+        test_keys[4].code1 = 1;
+        test_keys[4].code2 = 6;
+        test_keys[4].code3 = 0;
+
+        let pkt = build_set_mouse_keys_packet(&test_keys, target.model.key_count);
+        write_and_drain(&dev, &pkt, &evt_tx);
+        std::thread::sleep(Duration::from_millis(80));
+        let readback = query_mouse_keys(&dev, target.model.key_count, &evt_tx);
+
+        let restore = build_set_mouse_keys_packet(&original, target.model.key_count);
+        write_and_drain(&dev, &restore, &evt_tx);
+
+        let rb = readback.expect("Failed to read back keys after write");
+        assert_eq!(rb[4].key_type, 16);
+        assert_eq!(rb[4].code1, 1);
+        assert_eq!(rb[4].code2, 6);
+        assert_eq!(rb[4].code3, 0);
     }
 }
 

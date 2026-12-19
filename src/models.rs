@@ -430,6 +430,7 @@ pub struct ExportedProfileFile {
 #[derive(Debug, Clone)]
 pub struct DpiGroupSpec {
     pub default_value: u32,
+    #[allow(dead_code)]
     pub color_rgb: [u8; 3],
 }
 

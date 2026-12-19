@@ -2,19 +2,17 @@ use std::time::Instant;
 
 use egui::{Color32, Pos2, Rect, Rounding, Sense, Stroke, Vec2};
 
-use crate::assets::{mouse_image_bytes, SVG_ICON_ERROR};
+use crate::assets::{mouse_image_bytes, mouse_image_natural_size, SVG_ICON_ERROR};
 use crate::models::{
-    egui_key_to_web_code, resolve_key_display_name, web_code_label, KeyCategory, Macro,
-    MacroAction, MouseKey, MouseModelSpec, KEYBOARD_CATEGORIES, MAX_MACROS, ORDER_CATEGORIES,
-    SYSTEM_CATEGORIES,
+    egui_key_to_web_code, resolve_key_display_name, web_code_label,
+    KeyCategory, Macro, MacroAction, MouseKey, MouseModelSpec, KEYBOARD_CATEGORIES, MAX_MACROS,
+    ORDER_CATEGORIES, SYSTEM_CATEGORIES,
 };
 use crate::strings::tr;
 use crate::ui::theme::{
-    body_text, child_ui, display_text, font_medium, font_regular, hand_on_hover, m3_card_frame,
-    m3_danger_button, m3_filled_button, m3_outlined_button, m3_secondary_button, m3_switch,
-    medium_text, ClickButton, DANGER, ON_PRIMARY_CONTAINER, ON_SURFACE, ON_SURFACE_VARIANT,
-    OUTLINE_VARIANT, PRIMARY, PRIMARY_CONTAINER, SURFACE, SURFACE_CONTAINER,
-    SURFACE_CONTAINER_HIGH, SURFACE_CONTAINER_HIGHEST, SURFACE_CONTAINER_LOW,
+    body_text, centered_modal_buttons, child_ui, color_lerp, display_text, fit_inside,
+    font_medium, font_regular, hand_on_hover, m3_card_frame, m3_danger_button, m3_filled_button,
+    m3_outlined_button, m3_secondary_button, m3_switch, medium_text, palette, ClickButton,
 };
 use crate::ui::toast::{ToastKind, ToastManager};
 
@@ -52,6 +50,7 @@ pub enum MacroEditorMode {
         name_buf: String,
         use_standard_delay: bool,
         standard_delay: u32,
+        standard_delay_buf: String,
         recording: bool,
         prev_mods: (bool, bool, bool),
         last_event_time: Option<Instant>,
@@ -105,6 +104,7 @@ pub enum KeysTabAction {
     ResetSingleKey(usize),
     ResetAllKeys,
     MacrosUpdated,
+    MacroDeleted(usize),
 }
 
 pub fn render_keys_tab(
@@ -116,6 +116,7 @@ pub fn render_keys_tab(
     has_macro_type4: bool,
     toasts: &mut ToastManager,
 ) -> KeysTabAction {
+    let p = palette();
     let mut action = KeysTabAction::None;
 
     if mouse_keys.is_empty() {
@@ -124,28 +125,44 @@ pub fn render_keys_tab(
 
     let avail = ui.available_rect_before_wrap();
 
-    ui.horizontal(|ui| {
+    let canvas_h = (avail.height() - 8.0).max(480.0);
+    let panel_inner_h = (canvas_h - 32.0).max(368.0);
+
+    let panel_gap = 16.0;
+    let avail_w = avail.width();
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
         if state.sel_key_index.is_some() {
-            let panel_h = (avail.height() - 12.0).max(400.0);
+            let left_outer_w = ((avail_w - panel_gap) * 0.5).max(340.0);
+            let left_inner_w = (left_outer_w - 32.0).max(308.0);
             egui::Frame::none()
-                .fill(SURFACE_CONTAINER)
-                .rounding(Rounding::same(24.0))
-                .inner_margin(egui::Margin::same(18.0))
+                .fill(p.surface_container)
+                .stroke(Stroke::new(1.0_f32, p.outline_variant))
+                .rounding(Rounding::same(20.0))
+                .inner_margin(egui::Margin::same(16.0))
                 .show(ui, |ui| {
-                    ui.set_width(296.0);
-                    ui.set_height(panel_h);
-                    render_left_panel(ui, state, mouse_keys, macros, toasts, &mut action);
+                    ui.set_width(left_inner_w);
+                    ui.set_height(panel_inner_h);
+                    ui.vertical(|ui| {
+                        ui.set_width(left_inner_w);
+                        ui.set_height(panel_inner_h);
+                        render_left_panel(ui, state, mouse_keys, macros, toasts, &mut action);
+                    });
                 });
-            ui.add_space(16.0);
+            ui.add_space(panel_gap);
         }
 
-        // M3 Expressive 24px-rounded mouse stage
+        // Main mouse diagram canvas
         let rem_w = ui.available_width();
-        let rem_h = (avail.height() - 12.0).max(520.0);
+        let rem_h = canvas_h;
         let (area_rect, _) = ui.allocate_exact_size(Vec2::new(rem_w, rem_h), Sense::hover());
 
-        ui.painter()
-            .rect_filled(area_rect, Rounding::same(24.0), SURFACE_CONTAINER_LOW);
+        ui.painter().rect(
+            area_rect,
+            Rounding::same(20.0),
+            p.surface_container_low,
+            Stroke::new(1.0_f32, p.outline_variant),
+        );
 
         let hint = if let Some(idx) = state.sel_key_index {
             format!("Editing Button {} — click or drag an action", idx + 1)
@@ -156,34 +173,28 @@ pub fn render_keys_tab(
             Pos2::new(area_rect.center().x, area_rect.top() + 26.0),
             egui::Align2::CENTER_CENTER,
             hint,
-            font_medium(13.0),
-            ON_SURFACE_VARIANT,
+            font_medium(12.5),
+            p.on_surface_variant,
         );
 
-        let scale = (rem_w / 640.0)
-            .min((rem_h - 108.0) / 480.0)
-            .clamp(0.72, 1.0);
+        let scale = (rem_w / 600.0)
+            .min((rem_h - 112.0) / 480.0)
+            .clamp(0.68, 1.0);
         let mouse_box_w = 250.0 * scale;
         let mouse_box_h = 448.0 * scale;
         let mouse_origin = Pos2::new(
             area_rect.center().x - mouse_box_w * 0.5,
-            area_rect.center().y - (mouse_box_h + 72.0 * scale) * 0.5 + 12.0,
+            area_rect.center().y - (mouse_box_h + 70.0 * scale) * 0.5 + 14.0,
         );
 
-        let img_rect = Rect::from_min_size(
+        let img_bounds = Rect::from_min_size(
             mouse_origin + Vec2::new(4.0 * scale, 6.0 * scale),
             Vec2::new(250.0 * scale, 442.0 * scale),
         );
         let (uri, bytes) = mouse_image_bytes(model.display_name);
-        child_ui(ui, img_rect, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add(
-                    egui::Image::from_bytes(uri, bytes)
-                        .max_size(img_rect.size())
-                        .maintain_aspect_ratio(true),
-                );
-            });
-        });
+        let (nat_w, nat_h) = mouse_image_natural_size(model.display_name);
+        let img_rect = fit_inside(img_bounds, nat_w, nat_h);
+        egui::Image::from_bytes(uri, bytes).paint_at(ui, img_rect);
 
         let count = model.keys_layout.len().min(mouse_keys.len());
         let all_default = (0..count).all(|i| mouse_keys[i].is_default_for(i));
@@ -191,8 +202,45 @@ pub fn render_keys_tab(
         for idx in 0..count {
             let lay = &model.keys_layout[idx];
             let is_selected = state.sel_key_index == Some(idx);
-            let line_col = if is_selected { PRIMARY } else { OUTLINE_VARIANT };
 
+            let dot_center = mouse_origin
+                + Vec2::new(
+                    (lay.key_dot_left + 6.0) * scale,
+                    (lay.key_dot_top + 6.0) * scale,
+                );
+
+            let label_text = if mouse_keys[idx].key_type == 112 {
+                mouse_keys[idx].key_name.clone()
+            } else {
+                tr(&mouse_keys[idx].key_name).to_string()
+            };
+            let font_id = font_medium((13.0 * scale).max(11.0));
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(label_text.clone(), font_id.clone(), p.on_surface);
+            let box_w = (galley.size().x + 28.0 * scale).max(94.0 * scale);
+            let box_h = (36.0 * scale).max(30.0);
+            let box_x = if let Some(left) = lay.key_left {
+                mouse_origin.x + left * scale
+            } else if let Some(right) = lay.key_right {
+                mouse_origin.x + mouse_box_w - right * scale - box_w
+            } else {
+                mouse_origin.x
+            };
+            let box_rect = Rect::from_min_size(
+                Pos2::new(box_x, mouse_origin.y + lay.key_top * scale),
+                Vec2::new(box_w, box_h),
+            );
+
+            let key_resp = ui.allocate_rect(box_rect, Sense::click());
+            let sel_t = ui
+                .ctx()
+                .animate_bool_with_time(key_resp.id.with("k_sel"), is_selected, 0.14);
+            let hov_t = ui
+                .ctx()
+                .animate_bool_with_time(key_resp.id.with("k_hov"), key_resp.hovered(), 0.10);
+
+            let line_col = color_lerp(p.outline_variant, p.primary, sel_t.max(hov_t * 0.55));
             let l1_start = mouse_origin + Vec2::new(lay.line1_left * scale, lay.line1_top * scale);
             let l1_end = l1_start + Vec2::new(lay.line1_width * scale, 0.0);
             ui.painter()
@@ -214,62 +262,25 @@ pub fn render_keys_tab(
                 );
             }
 
-            let dot_center = mouse_origin
-                + Vec2::new(
-                    (lay.key_dot_left + 6.0) * scale,
-                    (lay.key_dot_top + 6.0) * scale,
-                );
+            let dot_fill = color_lerp(p.on_surface_variant, p.primary, sel_t.max(hov_t * 0.7));
             ui.painter().circle(
                 dot_center,
-                5.5 * scale,
-                if is_selected { PRIMARY } else { ON_SURFACE_VARIANT },
-                Stroke::new(2.0_f32, SURFACE_CONTAINER_LOW),
+                (5.0 + 1.0 * sel_t) * scale,
+                dot_fill,
+                Stroke::new(2.0_f32, p.surface_container_low),
             );
 
-            let label_text = if mouse_keys[idx].key_type == 112 {
-                mouse_keys[idx].key_name.clone()
-            } else {
-                tr(&mouse_keys[idx].key_name).to_string()
-            };
-            let font_id = font_medium((13.0 * scale).max(11.0));
-            let galley = ui
-                .painter()
-                .layout_no_wrap(label_text.clone(), font_id.clone(), ON_SURFACE);
-            let box_w = (galley.size().x + 28.0 * scale).max(94.0 * scale);
-            let box_h = (38.0 * scale).max(30.0);
-            let box_x = if let Some(left) = lay.key_left {
-                mouse_origin.x + left * scale
-            } else if let Some(right) = lay.key_right {
-                mouse_origin.x + mouse_box_w - right * scale - box_w
-            } else {
-                mouse_origin.x
-            };
-            let box_rect = Rect::from_min_size(
-                Pos2::new(box_x, mouse_origin.y + lay.key_top * scale),
-                Vec2::new(box_w, box_h),
+            let base_bg = color_lerp(p.surface_container, p.surface_container_high, hov_t);
+            let box_bg = color_lerp(base_bg, p.primary_container, sel_t);
+            let text_col = color_lerp(p.on_surface, p.on_primary_container, sel_t);
+            let border_col = color_lerp(p.outline_variant, p.primary, sel_t.max(hov_t * 0.4));
+
+            ui.painter().rect(
+                box_rect,
+                Rounding::same(box_h * 0.5),
+                box_bg,
+                Stroke::new(1.0 + 0.5 * sel_t, border_col),
             );
-
-            let key_resp = ui.allocate_rect(box_rect, Sense::click());
-            let box_bg = if is_selected {
-                PRIMARY_CONTAINER
-            } else if key_resp.hovered() {
-                SURFACE_CONTAINER_HIGH
-            } else {
-                SURFACE_CONTAINER
-            };
-            let text_col = if is_selected {
-                ON_PRIMARY_CONTAINER
-            } else {
-                ON_SURFACE
-            };
-            let border = if is_selected {
-                Stroke::new(1.5_f32, PRIMARY)
-            } else {
-                Stroke::NONE
-            };
-
-            ui.painter()
-                .rect(box_rect, Rounding::same(19.0), box_bg, border);
             ui.painter().text(
                 box_rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -278,12 +289,14 @@ pub fn render_keys_tab(
                 text_col,
             );
 
-            if key_resp.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
+            hand_on_hover(&key_resp);
 
             if key_resp.clicked() {
-                if idx == 5 {
+                if idx == 0 {
+                    state.sel_key_index = None;
+                    toasts.push(tr("leftBtnNoChange"), None, ToastKind::Info);
+                } else if idx == 5 {
+                    state.sel_key_index = None;
                     toasts.push(tr("DPIBtnNoChange"), None, ToastKind::Info);
                 } else {
                     state.sel_key_index = Some(idx);
@@ -301,21 +314,30 @@ pub fn render_keys_tab(
                 state.hovered_key_popup = Some(idx);
             }
             if !is_def && state.hovered_key_popup == Some(idx) {
-                let pop_pos = Pos2::new(box_rect.center().x - 66.0, box_rect.bottom() + 6.0);
+                let screen = ui.ctx().screen_rect();
+                let lbl = tr("restoreDefault");
+                let lbl_w = ui
+                    .painter()
+                    .layout_no_wrap(lbl.to_string(), font_medium(13.5), p.on_primary)
+                    .size()
+                    .x;
+                let btn_w = (lbl_w + 32.0).max(132.0);
+                let pop_w = btn_w + 12.0;
+                let px = (box_rect.center().x - pop_w * 0.5)
+                    .clamp(screen.left() + 8.0, screen.right() - pop_w - 8.0);
+                let py = (box_rect.bottom() + 6.0).min(screen.bottom() - 56.0);
                 let area_resp = egui::Area::new(egui::Id::new(("restore_pop", idx)))
-                    .fixed_pos(pop_pos)
+                    .fixed_pos(Pos2::new(px, py))
                     .order(egui::Order::Foreground)
                     .show(ui.ctx(), |ui| {
                         egui::Frame::none()
-                            .fill(SURFACE_CONTAINER_HIGH)
-                            .rounding(Rounding::same(18.0))
+                            .fill(p.surface_container)
+                            .stroke(Stroke::new(1.0_f32, p.outline_variant))
+                            .rounding(Rounding::same(16.0))
                             .inner_margin(egui::Margin::same(6.0))
                             .show(ui, |ui| {
                                 if ui
-                                    .add(m3_filled_button(
-                                        tr("restoreDefault"),
-                                        Vec2::new(120.0, 32.0),
-                                    ))
+                                    .add(m3_filled_button(lbl, Vec2::new(btn_w, 32.0)))
                                     .clicked()
                                 {
                                     state.hovered_key_popup = None;
@@ -330,24 +352,26 @@ pub fn render_keys_tab(
             }
         }
 
-        // Bottom Reset All pill button
-        let btn_rect = Rect::from_min_size(
-            Pos2::new(
-                mouse_origin.x + mouse_box_w * 0.5 - 80.0,
-                mouse_origin.y + mouse_box_h + 26.0,
-            ),
-            Vec2::new(160.0, 38.0),
+        // Bottom Reset All pill button centered directly beneath the mouse image
+        let btn_w = 164.0;
+        let btn_h = 38.0;
+        let btn_y = (mouse_origin.y + mouse_box_h + 22.0).min(area_rect.bottom() - btn_h - 16.0);
+        let btn_rect = Rect::from_center_size(
+            Pos2::new(img_rect.center().x, btn_y + btn_h * 0.5),
+            Vec2::new(btn_w, btn_h),
         );
         child_ui(ui, btn_rect, |ui| {
-            if ui
-                .add_enabled(
-                    !all_default,
-                    m3_outlined_button("Reset All Keys", Vec2::new(160.0, 38.0)),
-                )
-                .clicked()
-            {
-                state.show_reset_all_modal = true;
-            }
+            ui.centered_and_justified(|ui| {
+                if ui
+                    .add_enabled(
+                        !all_default,
+                        m3_outlined_button("Reset All Keys", Vec2::new(btn_w, btn_h)),
+                    )
+                    .clicked()
+                {
+                    state.show_reset_all_modal = true;
+                }
+            });
         });
     });
 
@@ -363,7 +387,7 @@ pub fn render_keys_tab(
                 .interactable(false)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::none()
-                        .fill(PRIMARY)
+                        .fill(p.primary)
                         .rounding(Rounding::same(16.0))
                         .inner_margin(egui::Margin::symmetric(14.0, 8.0))
                         .show(ui, |ui| {
@@ -372,13 +396,16 @@ pub fn render_keys_tab(
                             } else {
                                 tr(&payload.key_name).to_string()
                             };
-                            ui.label(medium_text(&label, 13.0, Color32::WHITE));
+                            ui.label(medium_text(&label, 13.0, p.on_primary));
                         });
                 });
         }
     }
 
     if state.show_reset_all_modal {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            state.show_reset_all_modal = false;
+        }
         egui::Window::new(tr("tips"))
             .collapsible(false)
             .resizable(false)
@@ -391,19 +418,15 @@ pub fn render_keys_tab(
                             .fit_to_exact_size(Vec2::new(38.0, 38.0)),
                     );
                     ui.add_space(12.0);
-                    ui.label(body_text(tr("restAllDefaultComfirm"), 13.5, ON_SURFACE));
+                    ui.label(body_text(tr("restAllDefaultComfirm"), 13.5, p.on_surface));
                     ui.add_space(22.0);
-                    let row_w = 210.0;
-                    let side_pad = ((ui.available_width() - row_w) * 0.5).max(0.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(side_pad);
+                    centered_modal_buttons(ui, 210.0, |ui| {
                         if ui
                             .add(m3_secondary_button(tr("cancel"), Vec2::new(100.0, 38.0)))
                             .clicked()
                         {
                             state.show_reset_all_modal = false;
                         }
-                        ui.add_space(10.0);
                         if ui
                             .add(m3_danger_button(tr("reset"), Vec2::new(100.0, 38.0)))
                             .clicked()
@@ -417,7 +440,15 @@ pub fn render_keys_tab(
             });
     }
 
-    render_macro_overlay(ui, state, mouse_keys, macros, has_macro_type4, toasts, &mut action);
+    render_macro_overlay(
+        ui,
+        state,
+        mouse_keys,
+        macros,
+        has_macro_type4,
+        toasts,
+        &mut action,
+    );
 
     action
 }
@@ -457,9 +488,15 @@ fn render_left_panel(
     toasts: &mut ToastManager,
     action: &mut KeysTabAction,
 ) {
+    let p = palette();
+
     ui.horizontal(|ui| {
         if let Some(idx) = state.sel_key_index {
-            ui.label(display_text(&format!("Button {}", idx + 1), 16.5, ON_SURFACE));
+            ui.label(display_text(
+                &format!("Button {}", idx + 1),
+                16.0,
+                p.on_surface,
+            ));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
@@ -473,45 +510,62 @@ fn render_left_panel(
 
     ui.add_space(10.0);
 
-    // M3 Pill Tab Selector
-    egui::Frame::none()
-        .fill(SURFACE_CONTAINER_LOW)
-        .rounding(Rounding::same(18.0))
-        .inner_margin(egui::Margin::same(4.0))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (tab, label) in [
-                    (LeftPanelTab::System, "System"),
-                    (LeftPanelTab::Keyboard, "Keys"),
-                    (LeftPanelTab::Instruction, "Shortcuts"),
-                    (LeftPanelTab::Macro, "Macro"),
-                ] {
-                    let active = state.left_tab == tab;
-                    let fill = if active {
-                        PRIMARY_CONTAINER
-                    } else {
-                        Color32::TRANSPARENT
-                    };
-                    let col = if active {
-                        ON_PRIMARY_CONTAINER
-                    } else {
-                        ON_SURFACE_VARIANT
-                    };
-                    if ui
-                        .add(ClickButton(
-                            egui::Button::new(medium_text(label, 12.0, col))
-                                .fill(fill)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(14.0))
-                                .min_size(Vec2::new(66.0, 28.0)),
-                        ))
-                        .clicked()
-                    {
-                        state.left_tab = tab;
-                    }
-                }
-            });
-        });
+    // Animated 4-tab pill bar sized cleanly to panel width (no overflow)
+    let tabs = [
+        (LeftPanelTab::System, "System"),
+        (LeftPanelTab::Keyboard, "Keys"),
+        (LeftPanelTab::Instruction, "Shortcuts"),
+        (LeftPanelTab::Macro, "Macro"),
+    ];
+    let pad = 3.0;
+    let track_w = ui.available_width();
+    let track_h = 34.0;
+    let seg_w = (track_w - pad * 2.0) / (tabs.len() as f32);
+    let (track_r, _) = ui.allocate_exact_size(Vec2::new(track_w, track_h), Sense::hover());
+    ui.painter().rect(
+        track_r,
+        Rounding::same(track_h * 0.5),
+        p.surface_container_low,
+        Stroke::new(1.0_f32, p.outline_variant),
+    );
+    let active_idx = tabs
+        .iter()
+        .position(|(t, _)| *t == state.left_tab)
+        .unwrap_or(0) as f32;
+    let anim_idx = ui
+        .ctx()
+        .animate_value_with_time(ui.make_persistent_id("left_tab_slide"), active_idx, 0.14);
+    let pill_h = track_h - pad * 2.0;
+    let pill_r = Rect::from_min_size(
+        Pos2::new(track_r.left() + pad + anim_idx * seg_w, track_r.top() + pad),
+        Vec2::new(seg_w, pill_h),
+    );
+    ui.painter()
+        .rect_filled(pill_r, Rounding::same(pill_h * 0.5), p.primary_container);
+
+    for (i, (tab, label)) in tabs.into_iter().enumerate() {
+        let seg_r = Rect::from_min_size(
+            Pos2::new(track_r.left() + pad + (i as f32) * seg_w, track_r.top() + pad),
+            Vec2::new(seg_w, pill_h),
+        );
+        let r = ui.interact(
+            seg_r,
+            ui.make_persistent_id(("left_tab_btn", i)),
+            Sense::click(),
+        );
+        hand_on_hover(&r);
+        let t = (1.0 - (anim_idx - i as f32).abs()).clamp(0.0, 1.0);
+        ui.painter().text(
+            seg_r.center(),
+            egui::Align2::CENTER_CENTER,
+            label,
+            font_medium(11.5),
+            color_lerp(p.on_surface_variant, p.on_primary_container, t),
+        );
+        if r.clicked() {
+            state.left_tab = tab;
+        }
+    }
 
     ui.add_space(12.0);
 
@@ -593,32 +647,39 @@ fn render_left_panel(
             }
             ui.add_space(12.0);
 
-            egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height((ui.available_height() - 4.0).max(120.0))
+                .show(ui, |ui| {
                 let mut delete_idx: Option<usize> = None;
                 let mut edit_idx: Option<usize> = None;
                 let mut click_idx: Option<usize> = None;
 
                 for (i, m) in macros.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        let row_w = (ui.available_width() - 98.0).max(120.0);
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let edit_w = 64.0;
+                        let del_w = 76.0;
+                        let row_w = (ui.available_width() - edit_w - del_w - 16.0).max(120.0);
                         let (row_rect, row_resp) =
                             ui.allocate_exact_size(Vec2::new(row_w, 36.0), Sense::click_and_drag());
                         hand_on_hover(&row_resp);
+                        let hov_t = ui.ctx().animate_bool_with_time(
+                            row_resp.id.with("mac_hov"),
+                            row_resp.hovered(),
+                            0.10,
+                        );
                         ui.painter().rect_filled(
                             row_rect,
-                            Rounding::same(14.0),
-                            if row_resp.hovered() {
-                                SURFACE_CONTAINER_HIGH
-                            } else {
-                                SURFACE_CONTAINER_LOW
-                            },
+                            Rounding::same(12.0),
+                            color_lerp(p.surface_container_low, p.surface_container_high, hov_t),
                         );
-                        ui.painter().text(
+                        let name_clip = row_rect.shrink2(Vec2::new(8.0, 0.0));
+                        ui.painter().with_clip_rect(name_clip).text(
                             Pos2::new(row_rect.left() + 12.0, row_rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             &m.name,
-                            font_medium(13.0),
-                            ON_SURFACE,
+                            font_medium(12.5),
+                            p.on_surface,
                         );
                         if row_resp.clicked() {
                             click_idx = Some(i);
@@ -633,14 +694,16 @@ fn render_left_panel(
                             });
                         }
 
-                        let edit_r = ui.button(medium_text("Edit", 12.0, ON_SURFACE));
-                        hand_on_hover(&edit_r);
-                        if edit_r.clicked() {
+                        if ui
+                            .add(m3_secondary_button("Edit", Vec2::new(edit_w, 30.0)))
+                            .clicked()
+                        {
                             edit_idx = Some(i);
                         }
-                        let del_r = ui.button(medium_text("Del", 12.0, ON_SURFACE_VARIANT));
-                        hand_on_hover(&del_r);
-                        if del_r.clicked() {
+                        if ui
+                            .add(m3_danger_button("Delete", Vec2::new(del_w, 30.0)))
+                            .clicked()
+                        {
                             delete_idx = Some(i);
                         }
                     });
@@ -671,6 +734,7 @@ fn render_left_panel(
                         name_buf: name,
                         use_standard_delay: true,
                         standard_delay: 50,
+                        standard_delay_buf: "50".into(),
                         recording: false,
                         prev_mods: (false, false, false),
                         last_event_time: None,
@@ -682,22 +746,8 @@ fn render_left_panel(
                     };
                 }
                 if let Some(i) = delete_idx {
-                    for mk in mouse_keys.iter_mut() {
-                        if mk.key_type == 112 && mk.code1 as usize == i {
-                            let def = crate::models::default_mouse_keys(6);
-                            if let Some(d) = def.get(mk.key_value) {
-                                mk.key_type = d.key_type;
-                                mk.key_name = d.key_name.clone();
-                                mk.code1 = d.code1;
-                                mk.code2 = d.code2;
-                                mk.code3 = d.code3;
-                            }
-                        } else if mk.key_type == 112 && (mk.code1 as usize) > i {
-                            mk.code1 -= 1;
-                        }
-                    }
                     macros.remove(i);
-                    *action = KeysTabAction::MacrosUpdated;
+                    *action = KeysTabAction::MacroDeleted(i);
                 }
             });
         }
@@ -719,7 +769,10 @@ fn render_category_list(
     toasts: &mut ToastManager,
     action: &mut KeysTabAction,
 ) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    let p = palette();
+    egui::ScrollArea::vertical()
+        .max_height((ui.available_height() - 4.0).max(120.0))
+        .show(ui, |ui| {
         for (cat_idx, cat) in categories.iter().enumerate() {
             let matching_items: Vec<(usize, &crate::models::KeyCodeEntry)> = cat
                 .items
@@ -763,15 +816,15 @@ fn render_category_list(
                     Pos2::new(rect.left() + 4.0, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     title.to_uppercase(),
-                    font_medium(11.5),
-                    ON_SURFACE_VARIANT,
+                    font_medium(11.0),
+                    p.on_surface_variant,
                 );
                 ui.painter().text(
                     Pos2::new(rect.right() - 8.0, rect.center().y),
                     egui::Align2::RIGHT_CENTER,
                     arrow,
-                    font_medium(12.0),
-                    ON_SURFACE_VARIANT,
+                    font_medium(11.5),
+                    p.on_surface_variant,
                 );
                 if resp.clicked() && query.is_empty() {
                     open_flags[cat_idx] = !open_flags[cat_idx];
@@ -787,15 +840,20 @@ fn render_category_list(
                         Vec2::new(ui.available_width(), row_h),
                         Sense::click_and_drag(),
                     );
+                    let hov_t = ui.ctx().animate_bool_with_time(
+                        resp.id.with("cat_hov"),
+                        resp.hovered(),
+                        0.08,
+                    );
                     let bg = if is_sel {
-                        PRIMARY_CONTAINER
-                    } else if resp.hovered() {
-                        SURFACE_CONTAINER_HIGH
+                        p.primary_container
+                    } else if hov_t > 0.01 {
+                        color_lerp(Color32::TRANSPARENT, p.surface_container_high, hov_t)
                     } else {
                         Color32::TRANSPARENT
                     };
                     if bg != Color32::TRANSPARENT {
-                        ui.painter().rect_filled(rect, Rounding::same(12.0), bg);
+                        ui.painter().rect_filled(rect, Rounding::same(10.0), bg);
                     }
                     let label = if translate_names {
                         tr(item.name)
@@ -806,22 +864,24 @@ fn render_category_list(
                         Pos2::new(rect.left() + 12.0, rect.center().y),
                         egui::Align2::LEFT_CENTER,
                         label,
-                        font_regular(13.0),
-                        if is_sel { ON_PRIMARY_CONTAINER } else { ON_SURFACE },
+                        font_regular(12.5),
+                        if is_sel {
+                            p.on_primary_container
+                        } else {
+                            p.on_surface
+                        },
                     );
                     if show_desc && !item.desc.is_empty() {
                         ui.painter().text(
                             Pos2::new(rect.right() - 12.0, rect.center().y),
                             egui::Align2::RIGHT_CENTER,
                             tr(item.desc),
-                            font_regular(11.5),
-                            ON_SURFACE_VARIANT,
+                            font_regular(11.0),
+                            p.on_surface_variant,
                         );
                     }
 
-                    if resp.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
+                    hand_on_hover(&resp);
                     if resp.clicked() {
                         *selected_item_key = Some(key_id);
                         if let Some(sel) = sel_key_index {
@@ -870,17 +930,15 @@ fn render_macro_overlay(
         return;
     }
 
+    let p = palette();
     let screen_rect = ui.ctx().screen_rect();
     egui::Area::new(egui::Id::new("macro_fullscreen_overlay"))
         .fixed_pos(screen_rect.min)
         .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             ui.set_min_size(screen_rect.size());
-            ui.painter().rect_filled(
-                screen_rect,
-                Rounding::ZERO,
-                Color32::from_rgba_unmultiplied(12, 13, 18, 246),
-            );
+            ui.painter()
+                .rect_filled(screen_rect, Rounding::ZERO, p.overlay_scrim);
 
             let mut pending_mode: Option<MacroEditorMode> = None;
             let mut pending_id_gen = state.next_action_id;
@@ -896,7 +954,10 @@ fn render_macro_overlay(
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.add_space(32.0);
                                 if ui
-                                    .add(m3_secondary_button(tr("exitMacro"), Vec2::new(104.0, 38.0)))
+                                    .add(m3_secondary_button(
+                                        tr("exitMacro"),
+                                        Vec2::new(104.0, 38.0),
+                                    ))
                                     .clicked()
                                 {
                                     pending_mode = Some(MacroEditorMode::Closed);
@@ -904,14 +965,14 @@ fn render_macro_overlay(
                             });
                         });
 
-                        ui.add_space(screen_rect.height() * 0.24);
+                        ui.add_space((screen_rect.height() * 0.24).max(40.0));
                         let mut submit = false;
 
                         ui.vertical_centered(|ui| {
                             m3_card_frame().show(ui, |ui| {
                                 ui.set_width(440.0);
                                 ui.vertical_centered(|ui| {
-                                    ui.label(display_text("Name Your Macro", 20.0, ON_SURFACE));
+                                    ui.label(display_text("Name Your Macro", 20.0, p.on_surface));
                                     ui.add_space(14.0);
                                     let resp = ui.add(
                                         egui::TextEdit::singleline(name)
@@ -930,11 +991,7 @@ fn render_macro_overlay(
                                     let valid = !trimmed.is_empty() && !dup;
                                     ui.add_space(10.0);
                                     if dup {
-                                        ui.label(body_text(
-                                            tr("haveSameName"),
-                                            12.5,
-                                            DANGER,
-                                        ));
+                                        ui.label(body_text(tr("haveSameName"), 12.5, p.danger));
                                     } else {
                                         ui.label(body_text(
                                             &format!(
@@ -942,7 +999,7 @@ fn render_macro_overlay(
                                                 name.chars().count()
                                             ),
                                             12.5,
-                                            ON_SURFACE_VARIANT,
+                                            p.on_surface_variant,
                                         ));
                                     }
                                     ui.add_space(16.0);
@@ -981,7 +1038,10 @@ fn render_macro_overlay(
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.add_space(32.0);
                                 if ui
-                                    .add(m3_secondary_button(tr("exitMacro"), Vec2::new(104.0, 38.0)))
+                                    .add(m3_secondary_button(
+                                        tr("exitMacro"),
+                                        Vec2::new(104.0, 38.0),
+                                    ))
                                     .clicked()
                                 {
                                     pending_mode = Some(MacroEditorMode::Closed);
@@ -989,63 +1049,128 @@ fn render_macro_overlay(
                             });
                         });
 
-                        ui.add_space(screen_rect.height() * 0.20);
-                        ui.vertical_centered(|ui| {
-                            ui.label(display_text(tr("selectMacroType"), 24.0, ON_SURFACE));
-                            ui.add_space(28.0);
-                            ui.horizontal(|ui| {
-                                let mut types = vec![(2, "Hold", "cycleWhileHolding", "cycleWhileHoldingTip")];
-                                if has_macro_type4 {
-                                    types.push((4, "Same", "loopSameKeysPressed", "loopSameKeysPressedTip"));
-                                }
-                                types.push((3, "Any", "loopOtherKeysPressed", "loopOtherKeysPressedTip"));
-                                types.push((0, "1x", "cyclicRepetition", "onceMacro"));
+                        let mut types = vec![(
+                            2,
+                            "Hold",
+                            "cycleWhileHolding",
+                            "cycleWhileHoldingTip",
+                        )];
+                        if has_macro_type4 {
+                            types.push((
+                                4,
+                                "Same",
+                                "loopSameKeysPressed",
+                                "loopSameKeysPressedTip",
+                            ));
+                        }
+                        types.push((
+                            3,
+                            "Any",
+                            "loopOtherKeysPressed",
+                            "loopOtherKeysPressedTip",
+                        ));
+                        types.push((0, "1x", "cyclicRepetition", "onceMacro"));
 
-                                let total_w = types.len() as f32 * 240.0;
-                                let pad = ((ui.available_width() - total_w) * 0.5).max(16.0);
-                                ui.add_space(pad);
+                        let gap = 18.0;
+                        let count = types.len();
+                        let card_w = ((screen_rect.width() - 96.0 - (count - 1) as f32 * gap)
+                            / count as f32)
+                            .clamp(196.0, 244.0);
+                        let card_h = 216.0;
+                        let total_w = count as f32 * card_w + (count - 1) as f32 * gap;
+                        let start_x = screen_rect.center().x - total_w * 0.5;
+                        let heading_h = 34.0;
+                        let heading_gap = 30.0;
+                        let group_h = heading_h + heading_gap + card_h;
+                        let heading_y = (screen_rect.center().y - group_h * 0.5).max(88.0);
+                        let cards_y = heading_y + heading_h + heading_gap;
 
-                                for (t_val, sym, title_k, tip_k) in types {
-                                    let (card_r, card_resp) =
-                                        ui.allocate_exact_size(Vec2::new(224.0, 192.0), Sense::click());
-                                    let hov = card_resp.hovered();
-                                    ui.painter().rect(
-                                        card_r,
-                                        Rounding::same(24.0),
-                                        if hov {
-                                            SURFACE_CONTAINER_HIGH
-                                        } else {
-                                            SURFACE_CONTAINER
-                                        },
-                                        if hov {
-                                            Stroke::new(2.0_f32, PRIMARY)
-                                        } else {
-                                            Stroke::NONE
-                                        },
+                        ui.painter().text(
+                            Pos2::new(screen_rect.center().x, heading_y + heading_h * 0.5),
+                            egui::Align2::CENTER_CENTER,
+                            tr("selectMacroType"),
+                            crate::ui::theme::font_bold(24.0),
+                            p.on_surface,
+                        );
+
+                        for (i, (t_val, sym, title_k, tip_k)) in types.into_iter().enumerate() {
+                            let card_r = Rect::from_min_size(
+                                Pos2::new(start_x + (i as f32) * (card_w + gap), cards_y),
+                                Vec2::new(card_w, card_h),
+                            );
+                            let card_resp = ui.interact(
+                                card_r,
+                                ui.make_persistent_id(("mt_card", i)),
+                                Sense::click(),
+                            );
+                            let hov_t = ui.ctx().animate_bool_with_time(
+                                card_resp.id.with("mt_hov"),
+                                card_resp.hovered(),
+                                0.12,
+                            );
+                            let draw_r = card_r.translate(Vec2::new(0.0, -4.0 * hov_t));
+                            ui.painter().rect(
+                                draw_r,
+                                Rounding::same(20.0),
+                                color_lerp(
+                                    p.surface_container,
+                                    p.surface_container_high,
+                                    hov_t * 0.6,
+                                ),
+                                Stroke::new(
+                                    1.0 + 1.0 * hov_t,
+                                    color_lerp(p.outline_variant, p.primary, hov_t),
+                                ),
+                            );
+
+                            // Fixed vertical baselines across all cards so text lines up cleanly
+                            ui.painter().text(
+                                Pos2::new(draw_r.center().x, draw_r.top() + 44.0),
+                                egui::Align2::CENTER_CENTER,
+                                sym,
+                                crate::ui::theme::font_bold(26.0),
+                                color_lerp(p.on_surface, p.primary, hov_t),
+                            );
+
+                            let title_rect = Rect::from_min_max(
+                                Pos2::new(draw_r.left() + 18.0, draw_r.top() + 72.0),
+                                Pos2::new(draw_r.right() - 18.0, draw_r.top() + 118.0),
+                            );
+                            child_ui(ui, title_rect, |ui| {
+                                ui.centered_and_justified(|ui| {
+                                    ui.add(
+                                        egui::Label::new(medium_text(
+                                            tr(title_k),
+                                            14.5,
+                                            p.on_surface,
+                                        ))
+                                        .wrap(),
                                     );
-                                    child_ui(ui, card_r.shrink(20.0), |ui| {
-                                        ui.vertical_centered(|ui| {
-                                            ui.label(display_text(
-                                                sym,
-                                                26.0,
-                                                if hov { PRIMARY } else { ON_SURFACE },
-                                            ));
-                                            ui.add_space(10.0);
-                                            ui.label(medium_text(tr(title_k), 14.5, ON_SURFACE));
-                                            ui.add_space(6.0);
-                                            ui.label(body_text(tr(tip_k), 12.0, ON_SURFACE_VARIANT));
-                                        });
-                                    });
-                                    if hov {
-                                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                    }
-                                    if card_resp.clicked() {
-                                        picked_type = Some(t_val);
-                                    }
-                                    ui.add_space(16.0);
-                                }
+                                });
                             });
-                        });
+
+                            let tip_rect = Rect::from_min_max(
+                                Pos2::new(draw_r.left() + 18.0, draw_r.top() + 126.0),
+                                Pos2::new(draw_r.right() - 18.0, draw_r.bottom() - 18.0),
+                            );
+                            child_ui(ui, tip_rect, |ui| {
+                                ui.vertical_centered(|ui| {
+                                    ui.add(
+                                        egui::Label::new(body_text(
+                                            tr(tip_k),
+                                            12.0,
+                                            p.on_surface_variant,
+                                        ))
+                                        .wrap(),
+                                    );
+                                });
+                            });
+
+                            hand_on_hover(&card_resp);
+                            if card_resp.clicked() {
+                                picked_type = Some(t_val);
+                            }
+                        }
                     });
 
                     if let Some(mtype) = picked_type {
@@ -1062,6 +1187,7 @@ fn render_macro_overlay(
                             name_buf: chosen_name,
                             use_standard_delay: true,
                             standard_delay: 50,
+                            standard_delay_buf: "50".into(),
                             recording: false,
                             prev_mods: (false, false, false),
                             last_event_time: None,
@@ -1081,6 +1207,7 @@ fn render_macro_overlay(
                     name_buf,
                     use_standard_delay,
                     standard_delay,
+                    standard_delay_buf,
                     recording,
                     prev_mods,
                     last_event_time,
@@ -1199,8 +1326,8 @@ fn render_macro_overlay(
                     child_ui(ui, screen_rect, |ui| {
                         // Top bar
                         egui::Frame::none()
-                            .fill(SURFACE_CONTAINER_LOW)
-                            .inner_margin(egui::Margin::symmetric(36.0, 16.0))
+                            .fill(p.surface_container_low)
+                            .inner_margin(egui::Margin::symmetric(36.0, 14.0))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     if *editing_name {
@@ -1209,30 +1336,35 @@ fn render_macro_overlay(
                                                 .char_limit(20)
                                                 .font(font_medium(18.0)),
                                         );
-                                        let ok_r = ui.button("OK");
-                                        hand_on_hover(&ok_r);
-                                        if ok_r.clicked() {
+                                        if ui
+                                            .add(m3_filled_button("OK", Vec2::new(56.0, 30.0)))
+                                            .clicked()
+                                        {
                                             if !name_buf.trim().is_empty() {
                                                 draft.name = name_buf.trim().to_string();
                                             }
                                             *editing_name = false;
                                         }
-                                        let cancel_r = ui.button("x");
-                                        hand_on_hover(&cancel_r);
-                                        if cancel_r.clicked() {
+                                        if ui
+                                            .add(m3_outlined_button("x", Vec2::new(34.0, 30.0)))
+                                            .clicked()
+                                        {
                                             *name_buf = draft.name.clone();
                                             *editing_name = false;
                                         }
                                     } else {
-                                        ui.label(display_text(&draft.name, 20.0, ON_SURFACE));
+                                        ui.label(display_text(&draft.name, 20.0, p.on_surface));
                                         ui.label(body_text(
                                             &format!("{}/20", draft.name.chars().count()),
                                             12.5,
-                                            ON_SURFACE_VARIANT,
+                                            p.on_surface_variant,
                                         ));
                                         if !*recording
                                             && ui
-                                                .add(m3_secondary_button("Edit", Vec2::new(56.0, 28.0)))
+                                                .add(m3_secondary_button(
+                                                    "Edit",
+                                                    Vec2::new(56.0, 28.0),
+                                                ))
                                                 .clicked()
                                         {
                                             *name_buf = draft.name.clone();
@@ -1298,11 +1430,12 @@ fn render_macro_overlay(
 
                         // Sub-bar: Mode + Standard delay
                         egui::Frame::none()
-                            .fill(SURFACE)
+                            .fill(p.surface)
+                            .stroke(Stroke::new(1.0_f32, p.outline_variant))
                             .inner_margin(egui::Margin::symmetric(36.0, 12.0))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(medium_text("Mode:", 13.0, ON_SURFACE_VARIANT));
+                                    ui.label(medium_text("Mode:", 13.0, p.on_surface_variant));
                                     let mut types = vec![(2, "Hold", "cycleWhileHolding")];
                                     if has_macro_type4 {
                                         types.push((4, "Same Key", "loopSameKeysPressed"));
@@ -1316,17 +1449,21 @@ fn render_macro_overlay(
                                             egui::Button::new(medium_text(
                                                 lbl,
                                                 12.5,
-                                                if sel { ON_PRIMARY_CONTAINER } else { ON_SURFACE },
+                                                if sel {
+                                                    p.on_primary_container
+                                                } else {
+                                                    p.on_surface
+                                                },
                                             ))
                                             .fill(if sel {
-                                                PRIMARY_CONTAINER
+                                                p.primary_container
                                             } else {
-                                                SURFACE_CONTAINER
+                                                p.surface_container
                                             })
                                             .stroke(if sel {
-                                                Stroke::new(1.0_f32, PRIMARY)
+                                                Stroke::new(1.0_f32, p.primary)
                                             } else {
-                                                Stroke::NONE
+                                                Stroke::new(1.0_f32, p.outline_variant)
                                             })
                                             .rounding(Rounding::same(16.0))
                                             .min_size(Vec2::new(88.0, 32.0)),
@@ -1343,23 +1480,35 @@ fn render_macro_overlay(
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            ui.label(body_text("ms", 13.0, ON_SURFACE_VARIANT));
+                                            ui.label(body_text("ms", 13.0, p.on_surface_variant));
                                             if *use_standard_delay {
-                                                let mut s = standard_delay.to_string();
-                                                let te = egui::TextEdit::singleline(&mut s)
-                                                    .desired_width(52.0);
-                                                if ui.add_enabled(!*recording, te).changed() {
-                                                    if let Ok(v) = s.trim().parse::<u32>() {
+                                                let te = egui::TextEdit::singleline(
+                                                    standard_delay_buf,
+                                                )
+                                                .desired_width(54.0);
+                                                let te_resp = ui.add_enabled(!*recording, te);
+                                                if te_resp.changed() {
+                                                    if let Ok(v) =
+                                                        standard_delay_buf.trim().parse::<u32>()
+                                                    {
                                                         *standard_delay = v.clamp(1, 16000);
                                                     }
                                                 }
+                                                if te_resp.lost_focus() {
+                                                    *standard_delay_buf =
+                                                        standard_delay.to_string();
+                                                }
                                             } else {
-                                                ui.label(body_text("50", 13.0, ON_SURFACE_VARIANT));
+                                                ui.label(body_text(
+                                                    "Live",
+                                                    12.5,
+                                                    p.on_surface_variant,
+                                                ));
                                             }
                                             ui.label(medium_text(
                                                 tr("standardDelay"),
                                                 13.0,
-                                                ON_SURFACE,
+                                                p.on_surface,
                                             ));
                                             ui.add_enabled_ui(!*recording, |ui| {
                                                 m3_switch(ui, use_standard_delay);
@@ -1371,7 +1520,7 @@ fn render_macro_overlay(
 
                         // Action list + Record button
                         egui::ScrollArea::vertical()
-                            .max_height(screen_rect.height() - 168.0)
+                            .max_height((screen_rect.height() - 148.0).max(200.0))
                             .show(ui, |ui| {
                                 ui.add_space(24.0);
                                 ui.horizontal_wrapped(|ui| {
@@ -1405,26 +1554,38 @@ fn render_macro_overlay(
                                                         } else {
                                                             lbl
                                                         };
-                                                        let dir = if act.action == "keydown" { "Down" } else { "Up" };
+                                                        let dir = if act.action == "keydown" {
+                                                            "Down"
+                                                        } else {
+                                                            "Up"
+                                                        };
                                                         let btn = egui::Button::new(medium_text(
                                                             &format!("{display} {dir}"),
                                                             13.0,
-                                                            ON_SURFACE,
+                                                            p.on_surface,
                                                         ))
-                                                        .fill(SURFACE_CONTAINER)
-                                                        .stroke(if *editing_action_idx == Some(idx) {
-                                                            Stroke::new(1.5_f32, PRIMARY)
-                                                        } else {
-                                                            Stroke::NONE
-                                                        })
+                                                        .fill(p.surface_container)
+                                                        .stroke(Stroke::new(
+                                                            if *editing_action_idx == Some(idx) {
+                                                                1.5_f32
+                                                            } else {
+                                                                1.0_f32
+                                                            },
+                                                            if *editing_action_idx == Some(idx) {
+                                                                p.primary
+                                                            } else {
+                                                                p.outline_variant
+                                                            },
+                                                        ))
                                                         .rounding(Rounding::same(14.0))
-                                                        .min_size(Vec2::new(68.0, 44.0));
+                                                        .min_size(Vec2::new(72.0, 44.0));
                                                         let r = ui.add(ClickButton(btn));
                                                         if r.clicked() {
                                                             *editing_action_idx = Some(idx);
                                                         }
                                                         if r.secondary_clicked() {
-                                                            act.action = if act.action == "keydown" {
+                                                            act.action = if act.action == "keydown"
+                                                            {
                                                                 "keyup".into()
                                                             } else {
                                                                 "keydown".into()
@@ -1439,9 +1600,15 @@ fn render_macro_overlay(
                                                                         ..
                                                                     } = ev
                                                                     {
-                                                                        if let Some(wc) = egui_key_to_web_code(*key) {
-                                                                            act.web_code = wc.to_string();
-                                                                            *editing_action_idx = None;
+                                                                        if let Some(wc) =
+                                                                            egui_key_to_web_code(
+                                                                                *key,
+                                                                            )
+                                                                        {
+                                                                            act.web_code =
+                                                                                wc.to_string();
+                                                                            *editing_action_idx =
+                                                                                None;
                                                                         }
                                                                     }
                                                                 }
@@ -1457,62 +1624,83 @@ fn render_macro_overlay(
                                                             "4" => "Fwd",
                                                             _ => "Mouse",
                                                         };
-                                                        let dir = if act.action == "mousedown" { "Down" } else { "Up" };
+                                                        let dir = if act.action == "mousedown" {
+                                                            "Down"
+                                                        } else {
+                                                            "Up"
+                                                        };
                                                         let btn = egui::Button::new(medium_text(
                                                             &format!("{m_lbl} {dir}"),
                                                             13.0,
-                                                            ON_SURFACE,
+                                                            p.on_surface,
                                                         ))
-                                                        .fill(SURFACE_CONTAINER)
-                                                        .stroke(Stroke::NONE)
+                                                        .fill(p.surface_container)
+                                                        .stroke(Stroke::new(
+                                                            1.0_f32,
+                                                            p.outline_variant,
+                                                        ))
                                                         .rounding(Rounding::same(14.0))
-                                                        .min_size(Vec2::new(68.0, 44.0));
+                                                        .min_size(Vec2::new(72.0, 44.0));
                                                         let r = ui.add(ClickButton(btn));
                                                         if r.clicked() {
-                                                            act.web_code = match act.web_code.as_str() {
-                                                                "0" => "2",
-                                                                "2" => "1",
-                                                                "1" => "3",
-                                                                "3" => "4",
-                                                                _ => "0",
-                                                            }
-                                                            .into();
+                                                            act.web_code =
+                                                                match act.web_code.as_str() {
+                                                                    "0" => "2",
+                                                                    "2" => "1",
+                                                                    "1" => "3",
+                                                                    "3" => "4",
+                                                                    _ => "0",
+                                                                }
+                                                                .into();
                                                         }
                                                         if r.secondary_clicked() {
-                                                            act.action = if act.action == "mousedown" {
-                                                                "mouseup".into()
-                                                            } else {
-                                                                "mousedown".into()
-                                                            };
+                                                            act.action =
+                                                                if act.action == "mousedown" {
+                                                                    "mouseup".into()
+                                                                } else {
+                                                                    "mousedown".into()
+                                                                };
                                                         }
                                                     }
                                                     _ => {
                                                         if *editing_action_idx == Some(idx) {
                                                             let te = ui.add(
-                                                                egui::TextEdit::singleline(delay_edit_buf)
-                                                                    .desired_width(54.0),
+                                                                egui::TextEdit::singleline(
+                                                                    delay_edit_buf,
+                                                                )
+                                                                .desired_width(54.0),
                                                             );
                                                             te.request_focus();
                                                             if te.lost_focus()
-                                                                || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                                                || ui.input(|i| {
+                                                                    i.key_pressed(egui::Key::Enter)
+                                                                })
                                                             {
-                                                                if let Ok(v) = delay_edit_buf.trim().parse::<u32>() {
+                                                                if let Ok(v) = delay_edit_buf
+                                                                    .trim()
+                                                                    .parse::<u32>()
+                                                                {
                                                                     act.delay = v.clamp(1, 16000);
                                                                 }
                                                                 *editing_action_idx = None;
                                                             }
                                                         } else {
-                                                            let btn = egui::Button::new(medium_text(
-                                                                &format!("{}ms", act.delay),
-                                                                12.5,
-                                                                ON_SURFACE_VARIANT,
-                                                            ))
-                                                            .fill(SURFACE_CONTAINER_HIGHEST)
-                                                            .stroke(Stroke::NONE)
-                                                            .rounding(Rounding::same(22.0))
-                                                            .min_size(Vec2::new(68.0, 44.0));
+                                                            let btn =
+                                                                egui::Button::new(medium_text(
+                                                                    &format!("{}ms", act.delay),
+                                                                    12.5,
+                                                                    p.on_surface_variant,
+                                                                ))
+                                                                .fill(p.surface_container_high)
+                                                                .stroke(Stroke::new(
+                                                                    1.0_f32,
+                                                                    p.outline_variant,
+                                                                ))
+                                                                .rounding(Rounding::same(22.0))
+                                                                .min_size(Vec2::new(68.0, 44.0));
                                                             if ui.add(ClickButton(btn)).clicked() {
-                                                                *delay_edit_buf = act.delay.to_string();
+                                                                *delay_edit_buf =
+                                                                    act.delay.to_string();
                                                                 *editing_action_idx = Some(idx);
                                                             }
                                                         }
@@ -1528,11 +1716,12 @@ fn render_macro_overlay(
                                                     let add_r = ui.small_button("+");
                                                     hand_on_hover(&add_r);
                                                     if add_r.clicked() {
-                                                        *insert_menu_idx = if *insert_menu_idx == Some(idx) {
-                                                            None
-                                                        } else {
-                                                            Some(idx)
-                                                        };
+                                                        *insert_menu_idx =
+                                                            if *insert_menu_idx == Some(idx) {
+                                                                None
+                                                            } else {
+                                                                Some(idx)
+                                                            };
                                                     }
                                                 }
                                                 if idx + 1 < len && !*recording {
@@ -1613,9 +1802,9 @@ fn render_macro_overlay(
                                         tr("continueRecording")
                                     };
                                     let rec_btn = if *recording {
-                                        m3_danger_button(rec_label, Vec2::new(140.0, 48.0))
+                                        m3_danger_button(rec_label, Vec2::new(164.0, 44.0))
                                     } else {
-                                        m3_filled_button(rec_label, Vec2::new(140.0, 48.0))
+                                        m3_filled_button(rec_label, Vec2::new(164.0, 44.0))
                                     };
                                     let rec_resp = ui.add(rec_btn);
                                     next_stop_rect = if *recording {
@@ -1640,69 +1829,98 @@ fn render_macro_overlay(
                     });
 
                     if *show_reset_confirm {
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            *show_reset_confirm = false;
+                        }
                         egui::Window::new(tr("reset"))
                             .collapsible(false)
                             .resizable(false)
                             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                            .fixed_size(Vec2::new(380.0, 150.0))
                             .show(ui.ctx(), |ui| {
-                                ui.label(body_text(tr("resetMarco"), 13.5, ON_SURFACE));
-                                ui.add_space(16.0);
-                                let row_w = 200.0;
-                                let side_pad = ((ui.available_width() - row_w) * 0.5).max(0.0);
-                                ui.horizontal(|ui| {
-                                    ui.add_space(side_pad);
-                                    if ui
-                                        .add(m3_secondary_button(tr("cancel"), Vec2::new(96.0, 36.0)))
-                                        .clicked()
-                                    {
-                                        *show_reset_confirm = false;
-                                    }
-                                    if ui
-                                        .add(m3_danger_button(tr("reset"), Vec2::new(96.0, 36.0)))
-                                        .clicked()
-                                    {
-                                        draft.actions.clear();
-                                        *show_reset_confirm = false;
-                                        toasts.push(tr("haveReset"), None, ToastKind::Success);
-                                    }
+                                ui.vertical_centered(|ui| {
+                                    ui.label(body_text(tr("resetMarco"), 13.5, p.on_surface));
+                                    ui.add_space(18.0);
+                                    centered_modal_buttons(ui, 202.0, |ui| {
+                                        if ui
+                                            .add(m3_secondary_button(
+                                                tr("cancel"),
+                                                Vec2::new(96.0, 36.0),
+                                            ))
+                                            .clicked()
+                                        {
+                                            *show_reset_confirm = false;
+                                        }
+                                        if ui
+                                            .add(m3_danger_button(
+                                                tr("reset"),
+                                                Vec2::new(96.0, 36.0),
+                                            ))
+                                            .clicked()
+                                        {
+                                            draft.actions.clear();
+                                            *show_reset_confirm = false;
+                                            toasts.push(
+                                                tr("haveReset"),
+                                                None,
+                                                ToastKind::Success,
+                                            );
+                                        }
+                                    });
                                 });
                             });
                     }
 
                     if *show_exit_confirm {
+                        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                            *show_exit_confirm = false;
+                        }
                         egui::Window::new(tr("tips"))
                             .collapsible(false)
                             .resizable(false)
                             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                            .fixed_size(Vec2::new(400.0, 155.0))
                             .show(ui.ctx(), |ui| {
-                                ui.label(body_text(tr("isSave"), 13.5, ON_SURFACE));
-                                ui.add_space(16.0);
-                                let row_w = 316.0;
-                                let side_pad = ((ui.available_width() - row_w) * 0.5).max(0.0);
-                                ui.horizontal(|ui| {
-                                    ui.add_space(side_pad);
-                                    if ui
-                                        .add(m3_filled_button(tr("saveExit"), Vec2::new(112.0, 36.0)))
-                                        .clicked()
-                                    {
-                                        save_now = true;
-                                        close_now = true;
-                                        *show_exit_confirm = false;
-                                        toasts.push(tr("saveSuccess"), None, ToastKind::Success);
-                                    }
-                                    if ui
-                                        .add(m3_secondary_button(tr("directExit"), Vec2::new(100.0, 36.0)))
-                                        .clicked()
-                                    {
-                                        close_now = true;
-                                        *show_exit_confirm = false;
-                                    }
-                                    if ui
-                                        .add(m3_outlined_button(tr("cancel"), Vec2::new(88.0, 36.0)))
-                                        .clicked()
-                                    {
-                                        *show_exit_confirm = false;
-                                    }
+                                ui.vertical_centered(|ui| {
+                                    ui.label(body_text(tr("isSave"), 13.5, p.on_surface));
+                                    ui.add_space(18.0);
+                                    centered_modal_buttons(ui, 320.0, |ui| {
+                                        if ui
+                                            .add(m3_filled_button(
+                                                tr("saveExit"),
+                                                Vec2::new(112.0, 36.0),
+                                            ))
+                                            .clicked()
+                                        {
+                                            save_now = true;
+                                            close_now = true;
+                                            *show_exit_confirm = false;
+                                            toasts.push(
+                                                tr("saveSuccess"),
+                                                None,
+                                                ToastKind::Success,
+                                            );
+                                        }
+                                        if ui
+                                            .add(m3_secondary_button(
+                                                tr("directExit"),
+                                                Vec2::new(100.0, 36.0),
+                                            ))
+                                            .clicked()
+                                        {
+                                            close_now = true;
+                                            *show_exit_confirm = false;
+                                        }
+                                        if ui
+                                            .add(m3_outlined_button(
+                                                tr("cancel"),
+                                                Vec2::new(88.0, 36.0),
+                                            ))
+                                            .clicked()
+                                        {
+                                            *show_exit_confirm = false;
+                                        }
+                                    });
                                 });
                             });
                     }

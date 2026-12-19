@@ -1,11 +1,8 @@
 use std::time::{Duration, Instant};
 
-use egui::{Align2, Color32, Margin, Rounding, Vec2};
+use egui::{Align2, Color32, Pos2, Rounding, Sense, Stroke, Vec2};
 
-use crate::ui::theme::{
-    body_text, font_bold, medium_text, DANGER, ERROR_CONTAINER, ON_ERROR_CONTAINER, ON_SURFACE,
-    ON_SURFACE_VARIANT, PRIMARY_CONTAINER, SUCCESS, SURFACE_CONTAINER_HIGH,
-};
+use crate::ui::theme::{font_bold, font_medium, font_regular, palette};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
@@ -19,6 +16,7 @@ pub struct ToastItem {
     pub title: String,
     pub description: Option<String>,
     pub kind: ToastKind,
+    pub created_at: Instant,
     pub expires_at: Instant,
 }
 
@@ -29,11 +27,13 @@ pub struct ToastManager {
 
 impl ToastManager {
     pub fn push(&mut self, title: impl Into<String>, description: Option<String>, kind: ToastKind) {
+        let now = Instant::now();
         self.items.push(ToastItem {
             title: title.into(),
             description,
             kind,
-            expires_at: Instant::now() + Duration::from_secs(3),
+            created_at: now,
+            expires_at: now + Duration::from_secs(3),
         });
     }
 
@@ -43,60 +43,126 @@ impl ToastManager {
         if self.items.is_empty() {
             return;
         }
-        ctx.request_repaint_after(Duration::from_millis(100));
 
+        let mut animating = false;
+        for t in &self.items {
+            let age = now.duration_since(t.created_at).as_secs_f32();
+            let rem = t.expires_at.saturating_duration_since(now).as_secs_f32();
+            if age < 0.22 || rem < 0.25 {
+                animating = true;
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(if animating { 16 } else { 100 }));
+
+        let p = palette();
         egui::Area::new(egui::Id::new("toast_overlay"))
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 20.0))
             .order(egui::Order::Foreground)
+            .interactable(false)
             .show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
                     for toast in &self.items {
-                        let (fill, badge_bg, badge_fg, badge) = match toast.kind {
+                        let age = now.duration_since(toast.created_at).as_secs_f32();
+                        let rem = toast.expires_at.saturating_duration_since(now).as_secs_f32();
+                        let enter_t = (age / 0.18).clamp(0.0, 1.0);
+                        let exit_t = (rem / 0.22).clamp(0.0, 1.0);
+                        let alpha = enter_t.min(exit_t);
+                        let ease = 1.0 - (1.0 - enter_t).powi(3);
+                        let with_a = |c: Color32| {
+                            Color32::from_rgba_unmultiplied(
+                                c.r(),
+                                c.g(),
+                                c.b(),
+                                (c.a() as f32 * alpha) as u8,
+                            )
+                        };
+
+                        let (fill, border, badge_bg, badge_fg, badge) = match toast.kind {
                             ToastKind::Success => (
-                                SURFACE_CONTAINER_HIGH,
-                                SUCCESS,
-                                Color32::from_rgb(10, 24, 18),
+                                p.surface_container_high,
+                                p.outline_variant,
+                                p.success,
+                                if p.is_dark {
+                                    Color32::from_rgb(10, 24, 18)
+                                } else {
+                                    Color32::WHITE
+                                },
                                 "OK",
                             ),
                             ToastKind::Error => (
-                                ERROR_CONTAINER,
-                                DANGER,
-                                ON_ERROR_CONTAINER,
+                                p.error_container,
+                                p.danger,
+                                p.danger,
+                                Color32::WHITE,
                                 "!",
                             ),
                             ToastKind::Info => (
-                                SURFACE_CONTAINER_HIGH,
-                                PRIMARY_CONTAINER,
-                                ON_SURFACE,
+                                p.surface_container_high,
+                                p.outline_variant,
+                                p.primary_container,
+                                p.on_primary_container,
                                 "i",
                             ),
                         };
-                        egui::Frame::none()
-                            .fill(fill)
-                            .rounding(Rounding::same(24.0))
-                            .inner_margin(Margin::symmetric(18.0, 10.0))
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    let (dot_r, _) =
-                                        ui.allocate_exact_size(Vec2::new(24.0, 24.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(dot_r.center(), 11.0, badge_bg);
-                                    ui.painter().text(
-                                        dot_r.center(),
-                                        Align2::CENTER_CENTER,
-                                        badge,
-                                        font_bold(10.5),
-                                        badge_fg,
-                                    );
-                                    ui.add_space(6.0);
-                                    ui.vertical(|ui| {
-                                        ui.label(medium_text(&toast.title, 13.5, ON_SURFACE));
-                                        if let Some(desc) = &toast.description {
-                                            ui.label(body_text(desc, 12.0, ON_SURFACE_VARIANT));
-                                        }
-                                    });
-                                });
-                            });
-                        ui.add_space(6.0);
+
+                        // Always single-line, strictly middle-aligned badge + text
+                        let title_font = font_medium(13.0);
+                        let desc_font = font_regular(12.5);
+                        let title_galley = ui.painter().layout_no_wrap(
+                            toast.title.clone(),
+                            title_font.clone(),
+                            with_a(p.on_surface),
+                        );
+                        let desc_part = toast.description.as_deref().filter(|d| !d.is_empty());
+                        let desc_galley = desc_part.map(|d| {
+                            ui.painter().layout_no_wrap(
+                                format!("  —  {d}"),
+                                desc_font.clone(),
+                                with_a(p.on_surface_variant),
+                            )
+                        });
+                        let text_w = title_galley.size().x
+                            + desc_galley.as_ref().map_or(0.0, |g| g.size().x);
+
+                        let pad_x = 14.0;
+                        let badge_sz = 22.0;
+                        let gap_x = 10.0;
+                        let pill_h = 38.0;
+                        let pill_w = pad_x + badge_sz + gap_x + text_w + pad_x + 4.0;
+
+                        let (alloc_r, _) =
+                            ui.allocate_exact_size(Vec2::new(pill_w, pill_h), Sense::hover());
+                        let pill_r = alloc_r.translate(Vec2::new(0.0, (1.0 - ease) * -8.0));
+
+                        ui.painter().rect(
+                            pill_r,
+                            Rounding::same(pill_h * 0.5),
+                            with_a(fill),
+                            Stroke::new(1.0_f32, with_a(border)),
+                        );
+
+                        let badge_center = Pos2::new(pill_r.left() + pad_x + badge_sz * 0.5, pill_r.center().y);
+                        ui.painter()
+                            .circle_filled(badge_center, badge_sz * 0.5, with_a(badge_bg));
+                        ui.painter().text(
+                            badge_center,
+                            Align2::CENTER_CENTER,
+                            badge,
+                            font_bold(10.0),
+                            with_a(badge_fg),
+                        );
+
+                        let text_x = pill_r.left() + pad_x + badge_sz + gap_x;
+                        let cy = pill_r.center().y;
+                        let title_pos = Pos2::new(text_x, cy - title_galley.size().y * 0.5);
+                        ui.painter().galley(title_pos, title_galley, with_a(p.on_surface));
+                        if let Some(dg) = desc_galley {
+                            let desc_x = text_x + text_w - dg.size().x;
+                            let desc_pos = Pos2::new(desc_x, cy - dg.size().y * 0.5);
+                            ui.painter()
+                                .galley(desc_pos, dg, with_a(p.on_surface_variant));
+                        }
                     }
                 });
             });

@@ -15,11 +15,14 @@ use crate::models::{
     default_mouse_keys, resolve_key_display_name, Macro, MouseConfig, MouseModelSpec,
     MouseProfile,
 };
-use crate::storage::{load_macros, load_profiles, save_macros, save_profiles};
+use crate::storage::{
+    load_macros, load_profiles, load_theme_mode, save_macros, save_profiles, save_theme_mode,
+    ThemeMode,
+};
 use crate::strings::tr;
 use crate::ui::detail::{render_detail_screen, DetailEvent, DetailState};
 use crate::ui::home::render_home_screen;
-use crate::ui::theme::apply_material_expressive_theme;
+use crate::ui::theme::{install_fonts, sync_theme};
 use crate::ui::toast::{ToastKind, ToastManager};
 
 pub enum AppScreen {
@@ -39,13 +42,16 @@ pub struct NacodexApp {
     pub device_version: String,
     pub battery: u8,
     pub charge_flag: u8,
+    pub theme_mode: ThemeMode,
     pub quit_flag: Arc<AtomicBool>,
 }
 
 impl NacodexApp {
     pub fn new(cc: &eframe::CreationContext<'_>, quit_flag: Arc<AtomicBool>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
-        apply_material_expressive_theme(&cc.egui_ctx);
+        install_fonts(&cc.egui_ctx);
+        let theme_mode = load_theme_mode();
+        sync_theme(&cc.egui_ctx, theme_mode);
 
         Self {
             hid: HidBridge::spawn(),
@@ -59,6 +65,7 @@ impl NacodexApp {
             device_version: "1.0.1".into(),
             battery: 0,
             charge_flag: 0,
+            theme_mode,
             quit_flag,
         }
     }
@@ -224,6 +231,9 @@ impl eframe::App for NacodexApp {
             return;
         }
 
+        // Sync effective theme (handles OS System theme switches live with zero overhead)
+        sync_theme(ctx, self.theme_mode);
+
         self.process_hid_events();
 
         egui::CentralPanel::default()
@@ -233,7 +243,13 @@ impl eframe::App for NacodexApp {
 
                 match &self.screen {
                     AppScreen::Home => {
-                        if let Some(dev) = render_home_screen(ui, &self.devices) {
+                        let (selected, theme_changed) =
+                            render_home_screen(ui, &self.devices, &mut self.theme_mode);
+                        if theme_changed {
+                            save_theme_mode(self.theme_mode);
+                            sync_theme(ctx, self.theme_mode);
+                        }
+                        if let Some(dev) = selected {
                             self.open_device(dev);
                         }
                     }
@@ -249,6 +265,8 @@ impl eframe::App for NacodexApp {
                             model,
                             connect_mode,
                             &self.device_version,
+                            self.battery,
+                            self.charge_flag,
                             has_macro_type4,
                             &mut self.profiles,
                             self.profile_index,
@@ -350,6 +368,25 @@ impl eframe::App for NacodexApp {
                                     save_profiles(model.display_name, &self.profiles);
                                 }
                             }
+                            DetailEvent::MacroDeleted(deleted_idx) => {
+                                shift_macro_indices_on_delete(
+                                    &mut self.profiles,
+                                    model.key_count,
+                                    deleted_idx,
+                                );
+                                save_macros(model.display_name, &self.macros);
+                                save_profiles(model.display_name, &self.profiles);
+                                self.hid.send(HidCommand::SetMacro {
+                                    macros: self.macros.clone(),
+                                    index: 0,
+                                });
+                                if let Some(p) = self.profiles.get(self.profile_index) {
+                                    self.hid.send(HidCommand::SetMouseKeys {
+                                        keys: p.mouse_keys.clone(),
+                                        key_count: model.key_count,
+                                    });
+                                }
+                            }
                             DetailEvent::RestoreFactorySettings => {
                                 if let Some(p) = self.profiles.get_mut(self.profile_index) {
                                     p.default_config = MouseConfig::default();
@@ -380,5 +417,28 @@ impl eframe::App for NacodexApp {
             });
 
         self.toasts.render(ctx);
+    }
+}
+
+pub fn shift_macro_indices_on_delete(
+    profiles: &mut [MouseProfile],
+    key_count: usize,
+    deleted_idx: usize,
+) {
+    let def = default_mouse_keys(key_count);
+    for prof in profiles.iter_mut() {
+        for mk in prof.mouse_keys.iter_mut() {
+            if mk.key_type == 112 && mk.code1 as usize == deleted_idx {
+                if let Some(d) = def.get(mk.key_value) {
+                    mk.key_type = d.key_type;
+                    mk.key_name = d.key_name.clone();
+                    mk.code1 = d.code1;
+                    mk.code2 = d.code2;
+                    mk.code3 = d.code3;
+                }
+            } else if mk.key_type == 112 && (mk.code1 as usize) > deleted_idx {
+                mk.code1 -= 1;
+            }
+        }
     }
 }
