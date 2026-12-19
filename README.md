@@ -25,7 +25,7 @@ A lightweight, native Windows mouse configuration utility for NACODEX tri-mode g
 - **Key Remapping & Macro Editor:** Interactive mouse button diagram with drag-and-drop and click assignment, live keyboard/mouse macro recorder (including modifier keys and customizable standard delays), and per-key/full reset.
 - **DPI Stages:** 6 color-coded DPI stages with an interactive chunky slider and direct numeric editing.
 - **Performance & Device Info:** Sleep timer, scroll direction, polling rate (125/250/500/1000 Hz in 2.4G mode), wake-up mode, lighting modes (NJ08 series), firmware version display, and factory reset.
-- **System Tray & Single Instance:** Minimizes to the system tray on window close, restores on tray click, and supports `--quit` for clean updates/uninstalls via `setup.exe`.
+- **Clean Exit & Persistent Settings:** Closes cleanly without sitting in the system tray; flushes pending HID writes to the mouse's onboard memory and saves local profiles/macros before exiting, with `--quit` support for seamless upgrades via `setup.exe`.
 
 ## Installation
 
@@ -59,14 +59,14 @@ To package the Windows installer (`dist/setup.exe`):
 
 ```text
 src/
-├── main.rs            # Single instance, Win32 quit listener, tray icon, window setup
+├── main.rs            # Single instance, Win32 quit listener, window setup
 ├── assets.rs          # Embedded mouse PNGs, SVG icons, ICO resource, Roboto fonts
 ├── models.rs          # Supported mouse specs, HID data structures, button/key mappings
 ├── hid_driver.rs      # hidapi device discovery, packet encoding, protocol worker + tests
 ├── storage.rs         # Per-model JSON persistence for profiles and macros
 ├── strings.rs         # English UI strings
 └── ui/
-    ├── mod.rs         # Root app state, HID event loop, tray/close handling
+    ├── mod.rs         # Root app state, HID event loop, state save & exit flush
     ├── theme.rs       # Material 3 Expressive colors, typography, and custom widgets
     ├── home.rs        # Connected device hub
     ├── detail.rs      # Profile sidebar, navigation bar, and tab container

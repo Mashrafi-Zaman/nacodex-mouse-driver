@@ -63,11 +63,13 @@ pub enum HidCommand {
     },
     ResetMacroData,
     RefreshConfig,
+    Shutdown,
 }
 
 pub struct HidBridge {
     cmd_tx: Sender<HidCommand>,
     pub evt_rx: Receiver<HidEvent>,
+    worker: Option<thread::JoinHandle<()>>,
 }
 
 impl HidBridge {
@@ -75,15 +77,26 @@ impl HidBridge {
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (evt_tx, evt_rx) = mpsc::channel();
 
-        thread::spawn(move || {
+        let handle = thread::spawn(move || {
             hid_worker_loop(cmd_rx, evt_tx);
         });
 
-        Self { cmd_tx, evt_rx }
+        Self {
+            cmd_tx,
+            evt_rx,
+            worker: Some(handle),
+        }
     }
 
     pub fn send(&self, cmd: HidCommand) {
         let _ = self.cmd_tx.send(cmd);
+    }
+
+    pub fn shutdown(&mut self) {
+        let _ = self.cmd_tx.send(HidCommand::Shutdown);
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -135,6 +148,7 @@ fn hid_worker_loop(cmd_rx: Receiver<HidCommand>, evt_tx: Sender<HidEvent>) {
 
     let mut active_dev: Option<(DetectedDevice, HidDevice)> = None;
     let mut last_scan = Instant::now();
+    let mut should_exit = false;
 
     loop {
         // 1. Drain commands
@@ -248,7 +262,13 @@ fn hid_worker_loop(cmd_rx: Receiver<HidCommand>, evt_tx: Sender<HidEvent>) {
                         });
                     }
                 }
+                HidCommand::Shutdown => {
+                    should_exit = true;
+                }
             }
+        }
+        if should_exit {
+            return;
         }
 
         // 2. Poll incoming HID input reports when connected

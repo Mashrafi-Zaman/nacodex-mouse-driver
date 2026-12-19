@@ -39,17 +39,11 @@ pub struct NacodexApp {
     pub device_version: String,
     pub battery: u8,
     pub charge_flag: u8,
-    pub tray_show_flag: Arc<AtomicBool>,
-    pub tray_quit_flag: Arc<AtomicBool>,
-    pub allow_exit: bool,
+    pub quit_flag: Arc<AtomicBool>,
 }
 
 impl NacodexApp {
-    pub fn new(
-        cc: &eframe::CreationContext<'_>,
-        tray_show_flag: Arc<AtomicBool>,
-        tray_quit_flag: Arc<AtomicBool>,
-    ) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, quit_flag: Arc<AtomicBool>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         apply_material_expressive_theme(&cc.egui_ctx);
 
@@ -65,9 +59,14 @@ impl NacodexApp {
             device_version: "1.0.1".into(),
             battery: 0,
             charge_flag: 0,
-            tray_show_flag,
-            tray_quit_flag,
-            allow_exit: false,
+            quit_flag,
+        }
+    }
+
+    fn save_active_state(&self) {
+        if let AppScreen::Detail(ref dev) = self.screen {
+            save_profiles(dev.model.display_name, &self.profiles);
+            save_macros(dev.model.display_name, &self.macros);
         }
     }
 
@@ -193,6 +192,9 @@ impl NacodexApp {
                             .dpi_state
                             .sync_from_config(&active.default_config);
                     }
+                    if let AppScreen::Detail(ref dev) = self.screen {
+                        save_profiles(dev.model.display_name, &self.profiles);
+                    }
                 }
                 HidEvent::BatteryChanged {
                     battery,
@@ -211,21 +213,15 @@ impl NacodexApp {
 }
 
 impl eframe::App for NacodexApp {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.save_active_state();
+        self.hid.shutdown();
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.tray_quit_flag.load(Ordering::SeqCst) {
-            self.allow_exit = true;
+        if self.quit_flag.load(Ordering::SeqCst) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
-        }
-        if self.tray_show_flag.swap(false, Ordering::SeqCst) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-        }
-
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_exit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
 
         self.process_hid_events();
