@@ -1077,22 +1077,31 @@ fn render_macro_overlay(
                         let count = types.len();
                         let card_w = ((screen_rect.width() - 96.0 - (count - 1) as f32 * gap)
                             / count as f32)
-                            .clamp(196.0, 244.0);
-                        let card_h = 216.0;
+                            .clamp(204.0, 248.0);
+                        let card_h = 204.0;
                         let total_w = count as f32 * card_w + (count - 1) as f32 * gap;
                         let start_x = screen_rect.center().x - total_w * 0.5;
                         let heading_h = 34.0;
-                        let heading_gap = 30.0;
-                        let group_h = heading_h + heading_gap + card_h;
+                        let sub_h = 20.0;
+                        let header_to_cards = 32.0;
+                        let group_h = heading_h + 8.0 + sub_h + header_to_cards + card_h;
                         let heading_y = (screen_rect.center().y - group_h * 0.5).max(88.0);
-                        let cards_y = heading_y + heading_h + heading_gap;
+                        let sub_y = heading_y + heading_h + 8.0;
+                        let cards_y = sub_y + sub_h + header_to_cards;
 
                         ui.painter().text(
                             Pos2::new(screen_rect.center().x, heading_y + heading_h * 0.5),
                             egui::Align2::CENTER_CENTER,
                             tr("selectMacroType"),
-                            crate::ui::theme::font_bold(24.0),
+                            crate::ui::theme::font_bold(26.0),
                             p.on_surface,
+                        );
+                        ui.painter().text(
+                            Pos2::new(screen_rect.center().x, sub_y + sub_h * 0.5),
+                            egui::Align2::CENTER_CENTER,
+                            "Select how the macro behaves when you press the assigned button.",
+                            font_regular(13.5),
+                            p.on_surface_variant,
                         );
 
                         for (i, (t_val, sym, title_k, tip_k)) in types.into_iter().enumerate() {
@@ -1108,16 +1117,16 @@ fn render_macro_overlay(
                             let hov_t = ui.ctx().animate_bool_with_time(
                                 card_resp.id.with("mt_hov"),
                                 card_resp.hovered(),
-                                0.12,
+                                0.14,
                             );
-                            let draw_r = card_r.translate(Vec2::new(0.0, -4.0 * hov_t));
+                            let draw_r = card_r.translate(Vec2::new(0.0, -5.0 * hov_t));
                             ui.painter().rect(
                                 draw_r,
-                                Rounding::same(20.0),
+                                Rounding::same(22.0),
                                 color_lerp(
                                     p.surface_container,
                                     p.surface_container_high,
-                                    hov_t * 0.6,
+                                    hov_t * 0.65,
                                 ),
                                 Stroke::new(
                                     1.0 + 1.0 * hov_t,
@@ -1125,48 +1134,51 @@ fn render_macro_overlay(
                                 ),
                             );
 
-                            // Fixed vertical baselines across all cards so text lines up cleanly
+                            // Centered pill badge (no awkward font-justification ever)
+                            let badge_w = 88.0;
+                            let badge_h = 38.0;
+                            let badge_r = Rect::from_center_size(
+                                Pos2::new(draw_r.center().x, draw_r.top() + 50.0),
+                                Vec2::new(badge_w, badge_h),
+                            );
+                            ui.painter().rect_filled(
+                                badge_r,
+                                Rounding::same(badge_h * 0.5),
+                                color_lerp(p.surface_container_high, p.primary, hov_t),
+                            );
                             ui.painter().text(
-                                Pos2::new(draw_r.center().x, draw_r.top() + 44.0),
+                                badge_r.center(),
                                 egui::Align2::CENTER_CENTER,
                                 sym,
-                                crate::ui::theme::font_bold(26.0),
-                                color_lerp(p.on_surface, p.primary, hov_t),
+                                crate::ui::theme::font_bold(15.5),
+                                color_lerp(p.on_surface, p.on_primary, hov_t),
                             );
 
-                            let title_rect = Rect::from_min_max(
-                                Pos2::new(draw_r.left() + 18.0, draw_r.top() + 72.0),
-                                Pos2::new(draw_r.right() - 18.0, draw_r.top() + 118.0),
+                            // Crisp single-line / centered title (never justified)
+                            let text_max_w = (card_w - 40.0).max(120.0);
+                            let mut title_job = egui::text::LayoutJob::simple(
+                                tr(title_k).to_string(),
+                                font_medium(15.5),
+                                p.on_surface,
+                                text_max_w,
                             );
-                            child_ui(ui, title_rect, |ui| {
-                                ui.centered_and_justified(|ui| {
-                                    ui.add(
-                                        egui::Label::new(medium_text(
-                                            tr(title_k),
-                                            14.5,
-                                            p.on_surface,
-                                        ))
-                                        .wrap(),
-                                    );
-                                });
-                            });
+                            title_job.halign = egui::Align::Center;
+                            let title_galley = ui.painter().layout_job(title_job);
+                            let title_pos = Pos2::new(draw_r.center().x, draw_r.top() + 98.0);
+                            ui.painter().galley(title_pos, title_galley, p.on_surface);
 
-                            let tip_rect = Rect::from_min_max(
-                                Pos2::new(draw_r.left() + 18.0, draw_r.top() + 126.0),
-                                Pos2::new(draw_r.right() - 18.0, draw_r.bottom() - 18.0),
+                            // Centered multi-line description with natural word spacing
+                            let mut tip_job = egui::text::LayoutJob::simple(
+                                tr(tip_k).to_string(),
+                                font_regular(12.5),
+                                p.on_surface_variant,
+                                text_max_w,
                             );
-                            child_ui(ui, tip_rect, |ui| {
-                                ui.vertical_centered(|ui| {
-                                    ui.add(
-                                        egui::Label::new(body_text(
-                                            tr(tip_k),
-                                            12.0,
-                                            p.on_surface_variant,
-                                        ))
-                                        .wrap(),
-                                    );
-                                });
-                            });
+                            tip_job.halign = egui::Align::Center;
+                            let tip_galley = ui.painter().layout_job(tip_job);
+                            let tip_pos = Pos2::new(draw_r.center().x, draw_r.top() + 130.0);
+                            ui.painter()
+                                .galley(tip_pos, tip_galley, p.on_surface_variant);
 
                             hand_on_hover(&card_resp);
                             if card_resp.clicked() {
