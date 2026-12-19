@@ -147,8 +147,8 @@ pub fn render_dpi_tab(
                     );
                     if sel_t > 0.05 && card_w >= 122.0 {
                         let pill_r = Rect::from_min_size(
-                            Pos2::new(draw_rect.right() - 52.0, draw_rect.top() + 13.0),
-                            Vec2::new(42.0, 18.0),
+                            Pos2::new(draw_rect.right() - 58.0, draw_rect.top() + 12.0),
+                            Vec2::new(48.0, 20.0),
                         );
                         let alpha = (255.0 * sel_t) as u8;
                         let with_a = |c: Color32| {
@@ -156,7 +156,7 @@ pub fn render_dpi_tab(
                         };
                         ui.painter().rect(
                             pill_r,
-                            Rounding::same(9.0),
+                            Rounding::same(10.0),
                             with_a(p.surface_container),
                             Stroke::new(1.0_f32, with_a(p.outline_variant)),
                         );
@@ -164,7 +164,7 @@ pub fn render_dpi_tab(
                             pill_r.center(),
                             egui::Align2::CENTER_CENTER,
                             "ACTIVE",
-                            font_bold(8.5),
+                            font_bold(10.0),
                             with_a(p.on_surface),
                         );
                     }
@@ -181,7 +181,7 @@ pub fn render_dpi_tab(
                                         .horizontal_align(egui::Align::Center)
                                         .frame(false)
                                         .text_color(p.on_surface)
-                                        .font(font_bold(22.0)),
+                                        .font(font_bold(21.0)),
                                 );
                                 if resp.lost_focus() {
                                     if let Ok(parsed) = state.input_texts[i].trim().parse::<u32>() {
@@ -204,7 +204,7 @@ pub fn render_dpi_tab(
                             ui.centered_and_justified(|ui| {
                                 ui.label(medium_text(
                                     &config.dpi_values()[i].to_string(),
-                                    19.0,
+                                    18.5,
                                     p.on_surface,
                                 ));
                             });
@@ -244,7 +244,7 @@ pub fn render_dpi_tab(
                         ui.allocate_exact_size(Vec2::new(slider_w, 24.0), Sense::hover());
 
                     // Center every tick label directly over the slider handle's exact x position.
-                    let tick_font = font_medium(11.0);
+                    let tick_font = font_medium(11.5);
                     let mut drawn_marks: Vec<(f32, f32, String)> = Vec::new();
                     for (m_idx, &mark) in model.slider_marks.iter().enumerate() {
                         let text = mark.to_string();
@@ -350,7 +350,7 @@ pub fn render_dpi_tab(
                     .show(ui, |ui| {
                         ui.label(display_text(
                             &format!("{} DPI", state.slider_val),
-                            24.0,
+                            21.0,
                             p.primary,
                         ));
                     });

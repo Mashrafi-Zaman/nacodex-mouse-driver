@@ -47,7 +47,7 @@ fn draw_perf_card(
 
 fn card_header(ui: &mut egui::Ui, title: &str, description: &str) {
     let p = palette();
-    ui.label(medium_text(title, 15.5, p.on_surface));
+    ui.label(medium_text(title, 15.0, p.on_surface));
     ui.add_space(4.0);
     ui.label(body_text(description, 12.5, p.on_surface_variant));
 }
@@ -98,7 +98,7 @@ pub fn render_performance_tab(
 
         draw_perf_card(ui, r1_left, |ui| {
             ui.horizontal(|ui| {
-                ui.label(medium_text("Sleep Timer", 15.5, p.on_surface));
+                ui.label(medium_text("Sleep Timer", 15.0, p.on_surface));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut never = config.sleep_light == 0;
                     if m3_switch(ui, &mut never) {
@@ -341,7 +341,7 @@ pub fn render_performance_tab(
             ];
             let tile_gap = 10.0;
             let tile_h = 56.0;
-            let lbl_font = crate::ui::theme::font_medium(10.5);
+            let lbl_font = crate::ui::theme::font_medium(11.0);
             let val_font = crate::ui::theme::font_bold(13.5);
             let widths: Vec<f32> = stats
                 .iter()
@@ -418,7 +418,7 @@ fn paint_summary_tile(ui: &mut egui::Ui, rect: Rect, label: &str, value: &str) {
         Pos2::new(rect.left() + 14.0, rect.center().y - 9.0),
         egui::Align2::LEFT_CENTER,
         label,
-        crate::ui::theme::font_medium(10.0),
+        crate::ui::theme::font_medium(11.0),
         p.on_surface_variant,
     );
     let val_clip = rect.shrink2(Vec2::new(12.0, 0.0));
@@ -426,7 +426,7 @@ fn paint_summary_tile(ui: &mut egui::Ui, rect: Rect, label: &str, value: &str) {
         Pos2::new(rect.left() + 14.0, rect.center().y + 9.0),
         egui::Align2::LEFT_CENTER,
         value,
-        crate::ui::theme::font_bold(13.0),
+        crate::ui::theme::font_bold(13.5),
         p.on_surface,
     );
 }

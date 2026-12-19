@@ -181,10 +181,10 @@ pub fn render_detail_screen(
                             ui.allocate_exact_size(Vec2::new(10.0, 22.0), Sense::hover());
                         ui.painter().circle_filled(dot_r.center(), 4.5, p.success);
                         ui.vertical(|ui| {
-                            ui.label(display_text(model.display_name, 16.5, p.on_surface));
+                            ui.label(display_text(model.display_name, 15.5, p.on_surface));
                             ui.label(body_text(
                                 tr(connect_mode.label_key()),
-                                11.5,
+                                12.0,
                                 p.on_surface_variant,
                             ));
                         });
@@ -197,7 +197,7 @@ pub fn render_detail_screen(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(body_text(
                         &format!("{}/{}", profiles.len(), MAX_PROFILES),
-                        11.5,
+                        12.0,
                         p.on_surface_variant,
                     ));
                 });
@@ -466,7 +466,7 @@ pub fn render_detail_screen(
                     seg_r.center(),
                     egui::Align2::CENTER_CENTER,
                     label,
-                    font_medium(13.5),
+                    font_medium(13.0),
                     col,
                 );
                 if r.clicked() {

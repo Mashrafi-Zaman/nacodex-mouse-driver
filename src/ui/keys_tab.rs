@@ -519,7 +519,7 @@ fn render_left_panel(
     ];
     let pad = 3.0;
     let track_w = ui.available_width();
-    let track_h = 34.0;
+    let track_h = 36.0;
     let seg_w = (track_w - pad * 2.0) / (tabs.len() as f32);
     let (track_r, _) = ui.allocate_exact_size(Vec2::new(track_w, track_h), Sense::hover());
     ui.painter().rect(
@@ -559,7 +559,7 @@ fn render_left_panel(
             seg_r.center(),
             egui::Align2::CENTER_CENTER,
             label,
-            font_medium(11.5),
+            font_medium(12.5),
             color_lerp(p.on_surface_variant, p.on_primary_container, t),
         );
         if r.clicked() {
@@ -817,7 +817,7 @@ fn render_category_list(
                     Pos2::new(rect.left() + 4.0, rect.center().y),
                     egui::Align2::LEFT_CENTER,
                     title.to_uppercase(),
-                    font_medium(11.0),
+                    font_medium(11.5),
                     p.on_surface_variant,
                 );
                 ui.painter().text(
@@ -973,7 +973,7 @@ fn render_macro_overlay(
                             m3_card_frame().show(ui, |ui| {
                                 ui.set_width(440.0);
                                 ui.vertical_centered(|ui| {
-                                    ui.label(display_text("Name Your Macro", 20.0, p.on_surface));
+                                    ui.label(display_text("Name Your Macro", 18.5, p.on_surface));
                                     ui.add_space(14.0);
                                     let resp = ui.add(
                                         egui::TextEdit::singleline(name)
@@ -982,7 +982,7 @@ fn render_macro_overlay(
                                             .horizontal_align(egui::Align::Center)
                                             .margin(egui::Margin::symmetric(14.0, 10.0))
                                             .desired_width(360.0)
-                                            .font(font_medium(20.0)),
+                                            .font(font_medium(18.0)),
                                     );
                                     resp.request_focus();
                                     let trimmed = name.trim();
@@ -1093,14 +1093,14 @@ fn render_macro_overlay(
                             Pos2::new(screen_rect.center().x, heading_y + heading_h * 0.5),
                             egui::Align2::CENTER_CENTER,
                             tr("selectMacroType"),
-                            crate::ui::theme::font_bold(26.0),
+                            crate::ui::theme::font_bold(22.0),
                             p.on_surface,
                         );
                         ui.painter().text(
                             Pos2::new(screen_rect.center().x, sub_y + sub_h * 0.5),
                             egui::Align2::CENTER_CENTER,
                             "Select how the macro behaves when you press the assigned button.",
-                            font_regular(13.5),
+                            font_regular(13.0),
                             p.on_surface_variant,
                         );
 
@@ -1150,7 +1150,7 @@ fn render_macro_overlay(
                                 badge_r.center(),
                                 egui::Align2::CENTER_CENTER,
                                 sym,
-                                crate::ui::theme::font_bold(15.5),
+                                crate::ui::theme::font_bold(14.0),
                                 color_lerp(p.on_surface, p.on_primary, hov_t),
                             );
 
@@ -1158,7 +1158,7 @@ fn render_macro_overlay(
                             let text_max_w = (card_w - 40.0).max(120.0);
                             let mut title_job = egui::text::LayoutJob::simple(
                                 tr(title_k).to_string(),
-                                font_medium(15.5),
+                                font_medium(14.5),
                                 p.on_surface,
                                 text_max_w,
                             );
@@ -1349,7 +1349,7 @@ fn render_macro_overlay(
                                             egui::TextEdit::singleline(name_buf)
                                                 .char_limit(20)
                                                 .margin(egui::Margin::symmetric(10.0, 6.0))
-                                                .font(font_medium(18.0)),
+                                                .font(font_medium(16.5)),
                                         );
                                         if ui
                                             .add(m3_filled_button("OK", Vec2::new(56.0, 30.0)))
@@ -1368,7 +1368,7 @@ fn render_macro_overlay(
                                             *editing_name = false;
                                         }
                                     } else {
-                                        ui.label(display_text(&draft.name, 20.0, p.on_surface));
+                                        ui.label(display_text(&draft.name, 18.5, p.on_surface));
                                         ui.label(body_text(
                                             &format!("{}/20", draft.name.chars().count()),
                                             12.5,

@@ -89,7 +89,7 @@ pub fn render_others_tab(
             );
             child_ui(ui, footer_rect, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(display_text(model.display_name, 16.0, p.on_surface));
+                    ui.label(display_text(model.display_name, 15.5, p.on_surface));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         egui::Frame::none()
                             .fill(p.surface_container_high)
@@ -98,7 +98,7 @@ pub fn render_others_tab(
                             .show(ui, |ui| {
                                 ui.label(medium_text(
                                     &format!("PID 0x{:04X}", model.product_id),
-                                    11.0,
+                                    11.5,
                                     p.on_surface_variant,
                                 ));
                             });
@@ -126,7 +126,7 @@ pub fn render_others_tab(
             child_ui(ui, info_rect.shrink(22.0), |ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(display_text("Device Information", 16.5, p.on_surface));
+                    ui.label(display_text("Device Information", 15.0, p.on_surface));
                     ui.add_space(14.0);
                     info_row(ui, "Model", model.display_name, true);
                     info_row(ui, "Connection", tr(connect_mode.label_key()), true);
@@ -161,7 +161,7 @@ pub fn render_others_tab(
                                 ui.spacing_mut().item_spacing.y = 4.0;
                                 ui.label(medium_text(
                                     tr("restoreFactorySetting"),
-                                    15.5,
+                                    15.0,
                                     p.on_surface,
                                 ));
                                 ui.label(body_text(

@@ -70,7 +70,7 @@ pub fn render_home_screen(
                                 let (dot_r, _) =
                                     ui.allocate_exact_size(Vec2::new(8.0, 14.0), Sense::hover());
                                 ui.painter().circle_filled(dot_r.center(), 4.0, dot_col);
-                                ui.label(medium_text(&badge_text, 12.5, p.on_surface));
+                                ui.label(medium_text(&badge_text, 12.0, p.on_surface));
                             });
                         });
 
@@ -88,16 +88,16 @@ pub fn render_home_screen(
         ui.add_space(top_pad);
 
         ui.vertical_centered(|ui| {
-            ui.label(display_text("NACODEX Device Hub", 32.0, p.on_surface));
-            ui.add_space(8.0);
+            ui.label(display_text("NACODEX Device Hub", 26.0, p.on_surface));
+            ui.add_space(6.0);
             ui.label(body_text(
                 "Customize buttons, DPI stages, macros, and wireless performance.",
-                14.0,
+                13.5,
                 p.on_surface_variant,
             ));
         });
 
-        ui.add_space(36.0);
+        ui.add_space(30.0);
 
         let avail_w = ui.available_width();
         if devices.is_empty() {
@@ -187,7 +187,7 @@ pub fn render_home_screen(
                         ui.vertical(|ui| {
                             // Header row: Model name + mode pill
                             ui.horizontal(|ui| {
-                                ui.label(display_text(dev.model.display_name, 17.5, p.on_surface));
+                                ui.label(display_text(dev.model.display_name, 16.0, p.on_surface));
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -242,7 +242,7 @@ pub fn render_home_screen(
                                 pill_r.center(),
                                 egui::Align2::CENTER_CENTER,
                                 "Configure",
-                                font_medium(14.0),
+                                font_medium(13.5),
                                 pill_fg,
                             );
                         });

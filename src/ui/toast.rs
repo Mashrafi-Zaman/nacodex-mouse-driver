@@ -149,7 +149,7 @@ impl ToastManager {
                             badge_center,
                             Align2::CENTER_CENTER,
                             badge,
-                            font_bold(10.0),
+                            font_bold(11.0),
                             with_a(badge_fg),
                         );
 
