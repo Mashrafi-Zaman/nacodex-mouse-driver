@@ -72,8 +72,8 @@ pub fn render_performance_tab(
     let col_w = ((avail_w - col_gap) * 0.5).max(320.0);
     let total_w = col_w * 2.0 + col_gap;
 
-    let row1_h = 138.0;
-    let row2_h = 132.0;
+    let row1_h = 160.0;
+    let row2_h = 138.0;
     let row3_h = if model.has_light_setting { 134.0 } else { 104.0 };
     let grid_h = row1_h + row_gap + row2_h + row_gap + row3_h;
 
@@ -97,101 +97,134 @@ pub fn render_performance_tab(
         );
 
         draw_perf_card(ui, r1_left, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(medium_text("Sleep Timer", 15.0, p.on_surface));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mut never = config.sleep_light == 0;
-                    if m3_switch(ui, &mut never) {
-                        config.sleep_light = if never {
-                            0
-                        } else {
-                            state.last_non_zero_sleep.max(1)
-                        };
-                        action = PerfAction::ConfigChanged;
-                    }
-                    ui.label(medium_text(tr("neverSleep"), 12.5, p.on_surface_variant));
-                });
-            });
-            ui.add_space(2.0);
+            let header_h = 30.0;
+            let ctrl_h = 36.0;
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), header_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(medium_text("Sleep Timer", 15.0, p.on_surface));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let mut never = config.sleep_light == 0;
+                        if m3_switch(ui, &mut never) {
+                            config.sleep_light = if never {
+                                0
+                            } else {
+                                state.last_non_zero_sleep.max(1)
+                            };
+                            action = PerfAction::ConfigChanged;
+                        }
+                        ui.label(medium_text(tr("neverSleep"), 12.5, p.on_surface_variant));
+                    });
+                },
+            );
+            ui.add_space(6.0);
             ui.label(body_text(tr("sleepTip"), 12.5, p.on_surface_variant));
 
-            ui.add_space(16.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let badge_w = 68.0;
-                let slider_w = (ui.available_width() - badge_w - 14.0).max(140.0);
-                let mut sleep_val = config.sleep_light as f32;
-                let (changed, committed) = m3_chunky_slider(
-                    ui,
-                    &mut sleep_val,
-                    0.0,
-                    100.0,
-                    1.0,
-                    slider_w,
-                    p.primary,
-                );
-                if changed {
-                    config.sleep_light = sleep_val.round() as u8;
-                    if config.sleep_light > 0 {
-                        state.last_non_zero_sleep = config.sleep_light;
-                    }
-                }
-                if committed {
-                    action = PerfAction::ConfigChanged;
-                }
+            // Push bottom control row flush to symmetric bottom padding
+            let bottom_y = r1_left.bottom() - 20.0 - ctrl_h;
+            let spacer = (bottom_y - ui.cursor().top()).max(12.0);
+            ui.add_space(spacer);
 
-                ui.add_space(14.0);
-                let lbl = if config.sleep_light == 0 {
-                    "Off".to_string()
-                } else {
-                    format!("{} min", config.sleep_light)
-                };
-                let (b_rect, _) =
-                    ui.allocate_exact_size(Vec2::new(badge_w, 30.0), Sense::hover());
-                ui.painter().rect(
-                    b_rect,
-                    Rounding::same(12.0),
-                    p.surface_container_high,
-                    Stroke::new(1.0_f32, p.outline_variant),
-                );
-                ui.painter().text(
-                    b_rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    lbl,
-                    crate::ui::theme::font_medium(12.5),
-                    p.on_surface,
-                );
-            });
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), ctrl_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let badge_w = 72.0;
+                    let slider_w = (ui.available_width() - badge_w - 14.0).max(140.0);
+                    let mut sleep_val = config.sleep_light as f32;
+                    let (changed, committed) = m3_chunky_slider(
+                        ui,
+                        &mut sleep_val,
+                        0.0,
+                        100.0,
+                        1.0,
+                        slider_w,
+                        p.primary,
+                    );
+                    if changed {
+                        config.sleep_light = sleep_val.round() as u8;
+                        if config.sleep_light > 0 {
+                            state.last_non_zero_sleep = config.sleep_light;
+                        }
+                    }
+                    if committed {
+                        action = PerfAction::ConfigChanged;
+                    }
+
+                    ui.add_space(14.0);
+                    let lbl = if config.sleep_light == 0 {
+                        "Off".to_string()
+                    } else {
+                        format!("{} min", config.sleep_light)
+                    };
+                    let (b_rect, _) =
+                        ui.allocate_exact_size(Vec2::new(badge_w, 32.0), Sense::hover());
+                    ui.painter().rect(
+                        b_rect,
+                        Rounding::same(16.0),
+                        p.surface_container_high,
+                        Stroke::new(1.0_f32, p.outline_variant),
+                    );
+                    ui.painter().text(
+                        b_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        lbl,
+                        crate::ui::theme::font_medium(12.5),
+                        p.on_surface,
+                    );
+                },
+            );
         });
 
         draw_perf_card(ui, r1_right, |ui| {
-            card_header(ui, "Polling Rate (Hz)", tr("pollingTip"));
-            ui.add_space(22.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                if connect_mode.is_wired() {
-                    let _ = m3_segmented_pill(ui, true, "1000 Hz", 104.0);
-                    ui.add_space(6.0);
-                    ui.label(medium_text(
-                        "Fixed in Wired mode",
-                        12.5,
-                        p.on_surface_variant,
-                    ));
-                } else {
-                    let seg_w = ((ui.available_width() - 24.0) * 0.25).max(70.0);
-                    for (val, label) in [
-                        (0u8, "125 Hz"),
-                        (1, "250 Hz"),
-                        (2, "500 Hz"),
-                        (3, "1000 Hz"),
-                    ] {
-                        if m3_segmented_pill(ui, config.report_rate == val, label, seg_w) {
-                            config.report_rate = val;
-                            action = PerfAction::ConfigChanged;
+            let header_h = 30.0;
+            let ctrl_h = 36.0;
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), header_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.label(medium_text("Polling Rate (Hz)", 15.0, p.on_surface));
+                },
+            );
+            ui.add_space(6.0);
+            ui.label(body_text(tr("pollingTip"), 12.5, p.on_surface_variant));
+
+            let bottom_y = r1_right.bottom() - 20.0 - ctrl_h;
+            let spacer = (bottom_y - ui.cursor().top()).max(12.0);
+            ui.add_space(spacer);
+
+            ui.allocate_ui_with_layout(
+                Vec2::new(ui.available_width(), ctrl_h),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if connect_mode.is_wired() {
+                        let _ = m3_segmented_pill(ui, true, "1000 Hz", 104.0);
+                        ui.add_space(6.0);
+                        ui.label(medium_text(
+                            "Fixed in Wired mode",
+                            12.5,
+                            p.on_surface_variant,
+                        ));
+                    } else {
+                        let seg_w = ((ui.available_width() - 24.0) * 0.25).max(70.0);
+                        for (val, label) in [
+                            (0u8, "125 Hz"),
+                            (1, "250 Hz"),
+                            (2, "500 Hz"),
+                            (3, "1000 Hz"),
+                        ] {
+                            if m3_segmented_pill(ui, config.report_rate == val, label, seg_w) {
+                                config.report_rate = val;
+                                action = PerfAction::ConfigChanged;
+                            }
                         }
                     }
-                }
-            });
+                },
+            );
         });
 
         // Row 2: Scroll Direction | Wake-up Method (equal height)
